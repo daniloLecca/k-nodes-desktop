@@ -20,15 +20,15 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install knodes package
-        run: pip install ./backend
-
       # --- SETUP SYSTEM DEPENDENCIES (LINUX) ---
       - name: Install System Dependencies (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
           sudo apt-get install -y libblas-dev liblapack-dev gfortran libfuse2
+
+      - name: Install knodes package
+        run: pip install ./backend
 
       # --- BUILD BACKEND (WINDOWS) ---
       - name: Build Backend (Windows)
