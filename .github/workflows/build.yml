@@ -39,7 +39,7 @@ jobs:
           if (Test-Path dist) { Remove-Item -Recurse -Force dist }
           if (Test-Path build) { Remove-Item -Recurse -Force build }
 
-          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install --upgrade pip "setuptools<81" wheel
           pip install "numpy<2.0.0,>=1.24.0"
           pip install -r requirements.txt
           pip install pyinstaller
@@ -60,7 +60,7 @@ jobs:
         run: |
           cd backend
           rm -rf dist build
-          python3 -m pip install --upgrade pip setuptools wheel
+          python3 -m pip install --upgrade pip "setuptools<81" wheel
           pip install "numpy<2.0.0,>=1.24.0"
           pip install -r requirements.txt
           pip install pyinstaller
@@ -74,7 +74,7 @@ jobs:
         run: |
           cd backend
           rm -rf dist build
-          python3 -m pip install --upgrade pip setuptools wheel
+          python3 -m pip install --upgrade pip "setuptools<81" wheel
           pip install "numpy<2.0.0,>=1.24.0"
           pip install -r requirements.txt
           pip install pyinstaller

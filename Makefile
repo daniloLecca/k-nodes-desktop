@@ -34,7 +34,7 @@ setup:
 	$(PYTHON) -m venv backend/.venv
 	"$(VENV_PYTHON)" -m pip install --upgrade pip
 	"$(VENV_PYTHON)" -m pip install -e backend
-	"$(VENV_PYTHON)" -m pip install -r backend/requirements.txt pytest pyinstaller build twine
+	"$(VENV_PYTHON)" -m pip install "setuptools<81" -r backend/requirements.txt pytest pyinstaller build twine
 	cd frontend && npm install
 
 test:
