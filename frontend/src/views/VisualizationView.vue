@@ -238,11 +238,11 @@
             <p><i>{{ loadingState }}</i></p>
         </div>
         <div class="node-search-bar" v-if="displayNodeSearchBar">
-            <input type="number" name="nodeToZoom" id="nodeToZoom" autofocus v-model="nodeToZoom" min="1" :max="complexNetworkStore.nnodes" @keypress.enter="searchNode()">
+            <input type="number" name="nodeToZoom" id="nodeToZoom" placeholder="Vertex index (1-n)" autofocus v-model="nodeToZoom" min="1" :max="complexNetworkStore.nnodes" @keypress.enter="searchNode()">
         </div>
         <div id="container" ref="containerRef" @click="displayNodeSearchBar = false"></div>
         <div id="controls">
-            <button @click="fullScreenMode()">
+            <button @click="fullScreenMode()" :title="isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'" :aria-label="isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'">
                 <svg v-if="!isFullscreen" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <g stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M8 3 H5 Q3 3 3 5 V8"/>
@@ -260,13 +260,13 @@
                     </g>
                 </svg>
             </button>
-            <button @click="showNodeSearchBar()">
+            <button @click="showNodeSearchBar()" title="Toggle vertex search" aria-label="Toggle vertex search">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="11" cy="11" r="7"/>
                     <line x1="21" y1="21" x2="16.65" y2="16.65"/>
                 </svg>
             </button>
-            <button @click="zoomIn()">
+            <button @click="zoomIn()" title="Zoom in" aria-label="Zoom in">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="11" cy="11" r="7"/>
                     <line x1="21" y1="21" x2="16.65" y2="16.65"/>
@@ -274,14 +274,14 @@
                     <line x1="8" y1="11" x2="14" y2="11"/>
                 </svg>
             </button>
-            <button @click="zoomOut()">
+            <button @click="zoomOut()" title="Zoom out" aria-label="Zoom out">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="11" cy="11" r="7"/>
                     <line x1="21" y1="21" x2="16.65" y2="16.65"/>
                     <line x1="8" y1="11" x2="14" y2="11"/>
                 </svg>
             </button>
-            <button @click="resetZoom()">
+            <button @click="resetZoom()" title="Reset zoom" aria-label="Reset zoom">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="2"/>
                     <g stroke="currentColor" stroke-width="1" stroke-linecap="round">
