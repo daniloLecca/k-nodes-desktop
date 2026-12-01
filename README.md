@@ -418,16 +418,42 @@ application, for example:
 from knodes import gauss, lowrank, hybrid, centralities_nx
 ```
 
-## Using the standalone package without pip
+## Using the standalone package ZIP
 
-Download `knodes-package.zip` from the project's
-[GitHub Releases](https://github.com/daniloLecca/k-nodes-desktop/releases) and
-extract its `knodes/` folder into your Python project. You can then import it
-without installing it:
+To create the ZIP, open a terminal at the repository root (the folder
+containing this README and the Makefile). If this is your first build and
+`backend/.venv` does not exist, run `make setup` first. Then run:
+
+```bash
+make build-zip
+```
+
+The archive is written to `dist/knodes-package.zip`. To use it, keep the
+terminal at the repository root and extract it into a separate folder. Then
+change into that extracted folder before creating the virtual environment or
+installing dependencies:
+
+```bash
+mkdir -p ../knodes-project
+unzip dist/knodes-package.zip -d ../knodes-project
+cd ../knodes-project
+python3.10 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+Create your Python script in `../knodes-project`, alongside the extracted
+`knodes/` folder, and run it with the virtual environment active. For example:
 
 ```python
 from knodes import gauss, lowrank, hybrid, centralities_nx
 ```
+
+If you downloaded the ZIP from GitHub Releases instead, start in the folder
+where that ZIP is saved and use its path in the `unzip` command. Run the
+environment and installation commands after changing into the extraction
+folder. On Windows PowerShell, use `Expand-Archive` to extract the ZIP and
+activate the environment with `.\.venv\Scripts\Activate.ps1`.
 
 ## Build from source and customize indices
 

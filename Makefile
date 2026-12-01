@@ -49,7 +49,7 @@ publish-pypi: build-pypi
 	cd backend && "$(VENV_PYTHON_BACKEND)" -m twine upload dist/*
 
 build-zip:
-	"$(VENV_PYTHON)" -c "from pathlib import Path; import zipfile; source=Path('backend/knodes'); target=Path('dist/knodes-package.zip'); target.parent.mkdir(parents=True, exist_ok=True); archive=zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED); [archive.write(path, path.relative_to(source.parent)) for path in source.rglob('*.py') if '__pycache__' not in path.parts and path.suffix != '.pyc']; archive.close()"
+	"$(VENV_PYTHON)" -c "from pathlib import Path; import zipfile; source=Path('backend/knodes'); target=Path('dist/knodes-package.zip'); target.parent.mkdir(parents=True, exist_ok=True); archive=zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED); [archive.write(path, path.relative_to(source.parent)) for path in source.rglob('*.py') if '__pycache__' not in path.parts and path.suffix != '.pyc']; archive.write(Path('backend/knodes-requirements.txt'), 'requirements.txt'); archive.close()"
 
 build-backend:
 	cd backend && "$(VENV_PYTHON_BACKEND)" -m PyInstaller --clean backend-api.spec
