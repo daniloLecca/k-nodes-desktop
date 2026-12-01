@@ -5,7 +5,7 @@ from typing import Optional, Dict, Any, Literal, Tuple
 import warnings
 import logging
 
-from spectral_deflation import eigsh_batch as _eigsh_batch, SOLVER_ERRORS
+from .spectral_deflation import eigsh_batch as _eigsh_batch, SOLVER_ERRORS
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
@@ -418,7 +418,7 @@ def commlr(A: csc_matrix,
                 V = evecs[:, idx]
                 
                 ill = np.argmin(np.abs(lam - sigma))
-                N = ill + 1 # CORREZIONE BUG: salto l'autovalore sovrapposto
+                N = ill + 1 # BUG FIX: skip the overlapping eigenvalue
                 
             else:
                 raise ValueError("Wrong restart type")

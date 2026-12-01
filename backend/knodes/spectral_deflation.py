@@ -1,5 +1,7 @@
-"""
-If PRIMME is installed then is directly used; otherwise (es. Windows) spectral deflation is employed.
+"""Compute eigenpairs with PRIMME or a SciPy ARPACK fallback.
+
+When PRIMME is unavailable (for example, on Windows), the solver automatically
+uses spectral deflation built on :func:`scipy.sparse.linalg.eigsh` (ARPACK).
 """
 import logging
 
@@ -14,7 +16,7 @@ from scipy.sparse.linalg import (
 
 try:
     import primme
-except ImportError:  # es. Windows
+except ImportError:  # e.g. on Windows
     primme = None
 
 logger = logging.getLogger(__name__)
@@ -114,7 +116,7 @@ def _shift_invert_plain(A, k, sigma, tol, maxiter, v0, ncv):
         try:
             return scipy_eigsh(A, k=k, sigma=s, which="LM", tol=tol,
                                maxiter=maxiter, v0=v0, ncv=ncv)
-        except ArpackError:      # ArpackError e' sottoclasse di RuntimeError:
+        except ArpackError:      # ArpackError is a subclass of RuntimeError:
             raise                # needs to be raised before singularity check'
         except RuntimeError as e:
             if "singular" not in str(e).lower() or attempt == _MAX_SIGMA_RETRIES:
@@ -299,7 +301,7 @@ def _selftest(n=10000, m=10, k=10, seed=1):
         G = sp.triu(G, 1)
         A = csc_matrix(((G + G.T) > 0).astype(np.float64))  # symmetric, null diagonal
 
-        ref = np.linalg.eigvalsh(A.toarray())  # crescente
+        ref = np.linalg.eigvalsh(A.toarray())  # ascending
 
         # LA
         w1, V1 = eigsh_batch(A, m, "LA", tol=1e-10)

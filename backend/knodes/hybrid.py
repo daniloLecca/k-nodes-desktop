@@ -1,6 +1,6 @@
 import numpy as np
-from gauss import gauss_exp, gauss_res
-from lowrank import sgcenlr, commlr, stconvlr
+from .gauss import gauss_exp, gauss_res
+from .lowrank import sgcenlr, commlr, stconvlr
 from scipy.sparse.linalg import eigsh
 from scipy.sparse import csc_matrix
 from scipy.sparse.csgraph import connected_components

@@ -403,4 +403,58 @@ outputs.
 | Gauss | `comm` | 8.798 / 3.815 | 1254 / 773.9 | 3952 / 1241 |
 | Gauss | `stconv` | 9.079 / 4.111 | 1535 / 691.1 | 4445 / 988.3 |
 
+## Using the Python library
+
+Install the calculation package from PyPI:
+
+```bash
+pip install knodes
+```
+
+The package provides the calculation modules independently of the FastAPI
+application, for example:
+
+```python
+from knodes import gauss, lowrank, hybrid, centralities_nx
+```
+
+## Using the standalone package without pip
+
+Download `knodes-package.zip` from the project's
+[GitHub Releases](https://github.com/daniloLecca/k-nodes-desktop/releases) and
+extract its `knodes/` folder into your Python project. You can then import it
+without installing it:
+
+```python
+from knodes import gauss, lowrank, hybrid, centralities_nx
+```
+
+## Build from source and customize indices
+
+System prerequisites:
+
+1. **Python** 3.9 or newer (Python 3.10–3.12 recommended).
+2. **Node.js**, including `npm`.
+3. **`make`**:
+   - Linux: `sudo apt install make python3-venv`
+   - macOS: `xcode-select --install`
+   - Windows: `winget install GnuWin32.Make` or use Git Bash.
+
+From the repository root, install the dependencies, edit the calculation
+modules in `backend/knodes/`, run the tests, and build the native desktop
+installer for your current operating system:
+
+```bash
+make setup
+# Edit backend/knodes/ as needed
+make test
+make build-desktop
+```
+
+The desktop installer is written to `frontend/release/`: Windows produces an
+NSIS `.exe`, macOS a `.dmg`, and Linux an `.AppImage`.
+
+The PyPI distributions and standalone zip can be built separately with
+`make build-pypi` and `make build-zip`. The standalone archive is written to
+`dist/knodes-package.zip`.
 

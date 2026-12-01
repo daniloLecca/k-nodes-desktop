@@ -4,12 +4,12 @@ import numpy as np
 import logging
 import argparse
 import uvicorn 
-import generate as gnt
-import centralities_nx as cnx
+from knodes import generate as gnt
+from knodes import centralities_nx as cnx
 from scipy import sparse
 from scipy.sparse import csc_matrix
 from scipy.sparse.linalg import eigsh
-from spectral_deflation import SOLVER_ERRORS
+from knodes.spectral_deflation import SOLVER_ERRORS
 from fastapi import FastAPI, File, UploadFile, Request, Header, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 import matplotlib.pyplot as plt
@@ -23,9 +23,9 @@ from utils import LowRankSubgraphCentrality, LowRankCommunicability, GaussSubgra
 from utils import HybridSubgraphCentrality, HybridCommunicability
 from utils import CentralityIndex, EigenvectorCentrality, KatzCentrality, PageRankCentrality
 from utils import extract_complex_network_from_file
-from gauss import gauss_exp, gauss_res, sgcengauss, commgauss, stconvgauss
-from lowrank import sgcenlr, commlr, stconvlr
-from hybrid import sgcenhyb, commhyb, stconvhyb
+from knodes.gauss import gauss_exp, gauss_res, sgcengauss, commgauss, stconvgauss
+from knodes.lowrank import sgcenlr, commlr, stconvlr
+from knodes.hybrid import sgcenhyb, commhyb, stconvhyb
 from layout import entire_network_layout
 
 from networkx.exception import PowerIterationFailedConvergence
@@ -730,7 +730,7 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=8123, help="backend server port")
     args = parser.parse_args()
     
-    # on Windows we use explicitly loop='asyncio' e http='h11' to ensure portability. 
+    # On Windows, explicitly use loop='asyncio' and http='h11' for portability.
     is_win = os.name == 'nt'
     uvicorn.run(
         app, 
