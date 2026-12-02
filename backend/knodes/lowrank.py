@@ -3,12 +3,7 @@ from scipy.sparse import csc_matrix
 from scipy.sparse.csgraph import connected_components
 from typing import Optional, Dict, Any, Literal, Tuple
 import warnings
-import logging
-
 from .spectral_deflation import eigsh_batch as _eigsh_batch, SOLVER_ERRORS
-
-logger = logging.getLogger(__name__)
-logging.basicConfig(level=logging.INFO)
 
 def sgcenlr(A: csc_matrix, 
             fun_name: Literal["exp", "res"] = "exp", 
@@ -77,12 +72,8 @@ def sgcenlr(A: csc_matrix,
     restype = 1  # restart type -> 1 = new eigenbatch, 2 = eigenvectors close to the smallest eigenvalue
     n = A.shape[0] # number of nodes of the network
     
-    logger.info(f"Starting sgcenlr: nnodes = {nnodes}, options = {opts}")
-    
     # compute the first batch (default batch_size = k = 20)
-    logger.info(f"Computing first eigenbatch with k={min(k, n)}...")
     evals, evecs = _eigsh_batch(A, k=min(k, n), which='LA', tol=tol, maxiter=lr_primme_max_iterations)
-    logger.info(f"First eigenbatch computed successfully")
     
     # descending ordering
     idx = np.argsort(evals)[::-1]
@@ -114,10 +105,7 @@ def sgcenlr(A: csc_matrix,
     
     while flag and (realN < min(lr_max_iterations, n)):
         # if all the eigenpairs of the current batch are used then a restart is needed
-        logger.info(f"N= {N}, len(lam)={len(lam)}")
-        logger.info(f"iterations exit condition: {(realN < min(lr_max_iterations, n))}")
         if N >= len(lam):
-            logger.info(f"restype: {restype}")
             
             if restype == 1:
                 # --- CASE 1: save the previous eigenvectors and compute new ones (new batch) ---
@@ -206,17 +194,12 @@ def sgcenlr(A: csc_matrix,
             
         # exit condition check 
         flag = (len(lis) > nnodes) and ((f_lam / n) > (lr_approximation_tol * Lmax))
-        logger.info(f"Flag: {len(lis)} > {nnodes} and {(f_lam / n)} > ({lr_approximation_tol} * {Lmax}) = {((f_lam / n) > (lr_approximation_tol * Lmax))}")
-        logger.info(f"N={N}, ")
         N += 1
         realN += 1
 
-    logger.info(f"Loop completed: realN={realN}, flag={flag}, converged={not flag}")
-    
     # check convergence
     if flag:
         # no convergence
-        logger.info("no convergence")
         warnings.warn("too few eigenvalues to compute K-nodes successfully.")
         nk = len(lis)
     else:
@@ -226,7 +209,6 @@ def sgcenlr(A: csc_matrix,
             ivec = np.where((Lmax - Ls[nnodes:]) < (lr_weak_convergence_tol * Lmax))[0]
             incr = min(len(ivec), lr_max_additional_nodes)
             incr = max(incr, lr_min_additional_nodes)
-            logger.info(f"Weak convergence, added {incr} additional nodes")
         else:
             # strong convergence
             incr = 0 
@@ -311,10 +293,7 @@ def commlr(A: csc_matrix,
     n_sub = A_sub.shape[0]
     
     if n_sub == 1:
-        logger.warning(f"the connected component of node {i} contains only the node itself.")
         return np.array([]), np.array([]), 0, []
-
-    logger.info(f"Extracted isolated network: {n_sub} nodes (original: {A.shape[0]} nodes).")
 
     if opts is None:
         opts = {}
@@ -337,12 +316,8 @@ def commlr(A: csc_matrix,
 
     restype = 1 
     
-    logger.info(f"Starting commlr: nnodes = {nnodes}, options = {opts}")
-    
     # compute the first batch using A_sub
-    logger.info(f"Computing first eigenbatch with k={min(k, n_sub)}...")
     evals, evecs = _eigsh_batch(A_sub, k=min(k, n_sub), which='LA', tol=tol, maxiter=lr_primme_max_iterations)
-    logger.info("First eigenbatch computed successfully")
     
     # descending ordering
     idx = np.argsort(evals)[::-1]
@@ -449,25 +424,17 @@ def commlr(A: csc_matrix,
             S_history_local.append((lis_local, L[lis_local], U[lis_local], lam[N]))
             
         flag = (len(lis_local) > nnodes) and ((np.abs(np.mean(contr))) > (lr_approximation_tol * Fmax))
-        logger.info(f"Flag: {len(lis_local)} > {nnodes} and {(np.abs(np.mean(contr)))} > {(lr_approximation_tol * Fmax)}")
-        
         N += 1
         realN += 1
 
-    logger.info(f"Loop completed: realN={realN}, flag={flag}, converged={not flag}")
-    
     if flag:
         nk = len(lis_local)
-        logger.info("Too few eigenvalues to compute K-nodes successfully. Try increasing the batch size")
-        logger.info(f"selected {nk} number of K-nodes")
     else:
         if len(lis_local) > nnodes: 
             ivec = np.where((Fmax - Fs[nnodes:]) < (lr_weak_convergence_tol * Fmax))[0]
             incr = min(len(ivec), lr_max_additional_nodes)
             incr = max(incr, lr_min_additional_nodes)
-            logger.info(f"Weak convergence, added {incr} additional nodes")
         else:
-            logger.info("Strong convergence, no additional node is needed")
             incr = 0 
 
         nk = nnodes + incr   
@@ -561,12 +528,8 @@ def stconvlr(A: csc_matrix,
     restype = 1  # restart type -> 1 = new eigenbatch, 2 = eigenvectors close to the smallest eigenvalue
     n = A.shape[0] # number of nodes of the network
     
-    logger.info(f"Starting stconvlr: nnodes = {nnodes}, options = {opts}")
-    
     # compute the first batch (default batch_size = k = 20)
-    logger.info(f"Computing first eigenbatch with k={min(k, n)}...")
     evals, evecs = _eigsh_batch(A, k=min(k, n), which='LA', tol=tol, maxiter=lr_primme_max_iterations)
-    logger.info(f"First eigenbatch computed successfully")
     
     # descending ordering
     idx = np.argsort(evals)[::-1]
@@ -668,7 +631,6 @@ def stconvlr(A: csc_matrix,
         f_lam = fun(lam[N], mu) # f(\lambda_i - mu) 
         v = V[:, N]
         sv = np.sum(v)
-        logger.info(f"sv: {sv}")
         u_tilde_k += (v ** 2)
         w_tilde_k += (sv ** 2)
         contr = f_lam * v * sv
@@ -693,13 +655,9 @@ def stconvlr(A: csc_matrix,
             
         # exit condition check 
         flag = (len(lis) > nnodes) and ((np.abs(np.mean(contr))) > (lr_approximation_tol * Fmax))
-        logger.info(f"Flag: {len(lis)} > {nnodes} and {(np.abs(np.mean(contr)))} > {(lr_approximation_tol * Fmax)}")
-        
         N += 1
         realN += 1
 
-    logger.info(f"Loop completed: realN={realN}, flag={flag}, converged={not flag}")
-    
     # check convergence
     if flag:
         # no convergence
@@ -712,7 +670,6 @@ def stconvlr(A: csc_matrix,
             ivec = np.where((Fmax - Fs[nnodes:]) < (lr_weak_convergence_tol * Fmax))[0]
             incr = min(len(ivec), lr_max_additional_nodes)
             incr = max(incr, lr_min_additional_nodes)
-            logger.info(f"Weak convergence, added {incr} additional nodes")
         else:
             # strong convergence
             incr = 0 

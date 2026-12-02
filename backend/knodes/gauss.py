@@ -5,11 +5,7 @@ from scipy.sparse import csc_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.linalg import norm, eigh_tridiagonal
 from typing import Literal, Optional, Tuple, Dict, Any, Union
-from time import perf_counter
-import logging
-
-logger = logging.getLogger(__name__)
-logging.basicConfig(level=logging.INFO)
+import warnings
 
 def expm_eig(T: np.ndarray, mu: float = 0.0) -> float:
     """
@@ -106,9 +102,7 @@ def gauss_exp(A: Union[csc_matrix, np.ndarray], u: np.ndarray, theta: Optional[f
     if theta is None:
         # if not given, the largest eigenvalue is computed
         # 'LA' = Largest Algebraic
-        t0 = perf_counter()
         theta = eigsh(A, k=1, which='LA', return_eigenvectors=False)[0]
-        print(f"Tempo eigsh: {perf_counter() - t0:.4f} s")            
 
     # Use options["gauss_largest_eigenvalue"] if explicitly set (even if 0.0), otherwise use theta
     mu = theta if options["gauss_largest_eigenvalue"] is None else options["gauss_largest_eigenvalue"]
@@ -145,7 +139,6 @@ def gauss_exp(A: Union[csc_matrix, np.ndarray], u: np.ndarray, theta: Optional[f
     
     # Lanczos loop
     i = 0 
-    t0 = perf_counter()
     while (dif > options["gauss_tol"] * abs(g)) and (i < max_n):
         
         # compute the product between the adjacency matrix and the vector
@@ -237,7 +230,6 @@ def gauss_exp(A: Union[csc_matrix, np.ndarray], u: np.ndarray, theta: Optional[f
         dif = abs(gr - g) / 2.0
         
         i += 1 
-    print(f"Tempo fine ciclo: {perf_counter() - t0:.4f} s")            
     # final result
     # fval = bet(1)^2 * (gr + g)/2
     # bet[0] is the initial norm of u
@@ -248,7 +240,7 @@ def gauss_exp(A: Union[csc_matrix, np.ndarray], u: np.ndarray, theta: Optional[f
     if np.isfinite(e_mu):
         fval = e_mu * fval
     else:
-        print(f"Warning: Result is scaled by exp({mu:.2e})")
+        warnings.warn(f"Result is scaled by exp({mu:.2e})", RuntimeWarning)
     
     return fval, info # return the final value, iterations
 
@@ -474,8 +466,6 @@ def sgcengauss(A: csc_matrix,
     gauss_largest_eigenvalue = opts.get("gauss_largest_eigenvalue", eigsh(A, k=1, which='LA', return_eigenvectors=False)[0])
     alpha = opts.get("alpha", 0.0)
 
-    logger.info(f"Starting sgcengauss: nnodes = {nnodes}, options = {opts}")
-
     n = A.shape[0]
 
     allsg = np.zeros(n)
@@ -490,11 +480,9 @@ def sgcengauss(A: csc_matrix,
 
     for i in range(n):
         ei[i] = 1
-        t0 = perf_counter()
         allsg[i], iters[i] = gauss_exp(A, ei, theta, opts) if fun_name == "exp" else gauss_res(A, ei, theta, alpha, opts)
         ei[i] = 0
         info += 1 if iters[i] >= gauss_max_iterations else 0
-        logger.info(f"matrix-vector products, maxn, node, elapsed time: {iters[i]}, {gauss_max_iterations}, {i}, {perf_counter() - t0:.4f}")
         
     
     indx = np.argsort(allsg)[::-1]
@@ -502,8 +490,6 @@ def sgcengauss(A: csc_matrix,
 
     k_nodes = indx[:nnodes]
     k_sgc = allsg[:nnodes]
-
-    logger.info("gauss function completed")
 
     return k_nodes, k_sgc, info > 0, iters, allsg
 
@@ -554,10 +540,7 @@ def commgauss(A: csc_matrix,
     n_sub = A_sub.shape[0]
     
     if n_sub == 1:
-        logger.warning(f"the connected component of node {i} contains only the node itself.")
         return np.array([]), np.array([]), False, np.array([]), np.array([])
-
-    logger.info(f"Extracted isolated network: {n_sub} nodes (original: {A.shape[0]} nodes).")
 
     if opts is None: 
         opts = {}
@@ -567,10 +550,6 @@ def commgauss(A: csc_matrix,
     # Compute largest eigenvalue of A_sub instead of A
     gauss_largest_eigenvalue = opts.get("gauss_largest_eigenvalue", eigsh(A_sub, k=1, which='LA', return_eigenvectors=False)[0])
     alpha = opts.get("alpha", 0.0)
-    logger.info(alpha)
-
-    logger.info(f"Starting commgauss: nnodes = {nnodes}, options = {opts}")
-
     allcomm_local = np.zeros(n_sub)
     iters_local = np.zeros(n_sub)
     y_local = np.zeros(n_sub)
@@ -578,13 +557,11 @@ def commgauss(A: csc_matrix,
     info = 0
 
     theta = gauss_largest_eigenvalue
-    logger.info(theta)
     if fun_name == 'res' and not (0 < alpha < 1 / theta):
         raise ValueError(f"alpha must be in (0, {1/theta:.6f}), got {alpha}")
 
     y_local[local_i] = 1
     for j in range(n_sub):
-        t0 = perf_counter()
         if j == local_i:
             allcomm_local[j], iters_local[j] = gauss_exp(A_sub, y_local, theta, opts) if fun_name == "exp" else gauss_res(A_sub, y_local, theta, alpha, opts)
         else: 
@@ -597,7 +574,6 @@ def commgauss(A: csc_matrix,
             allcomm_local[j] = 0.5 * (allcomm1 - allcomm2)
             y_local[j] = 0
         info += 1 if iters_local[j] >= gauss_max_iterations else 0
-        logger.info(f"matrix-vector products, maxn, node, elapsed time: {iters_local[j]}, {gauss_max_iterations}, {original_indices[j]}, {perf_counter() - t0:.4f}")
         
     
     indx_local = np.argsort(allcomm_local)[::-1]
@@ -612,8 +588,6 @@ def commgauss(A: csc_matrix,
     allcomm_original[original_indices] = allcomm_local
     iters_original = np.zeros(A.shape[0])
     iters_original[original_indices] = iters_local
-
-    logger.info("commgauss function completed")
 
     return k_nodes, k_comm, info > 0, iters_original, allcomm_original  
 
@@ -655,10 +629,7 @@ def stconvgauss(A: csc_matrix,
 
     n = A.shape[0]
 
-    logger.info(f"Starting stconvgauss: nnodes = {nnodes}, options = {opts}")
-    
     if n == 1:
-        logger.warning("the network has only 1 node, returning trivial result")
         return np.array([0]), np.array([1.0]), False, np.array([0]), np.array([1.0])
 
     allstconv = np.zeros(n)
@@ -678,8 +649,6 @@ def stconvgauss(A: csc_matrix,
 
     for i in range(n):
         y[i] = 2  
-        t0 = perf_counter()
-
         allstconv1, inf = gauss_exp(A, y/np.sqrt(np3), theta, opts) if fun_name == "exp" else gauss_res(A, y/np.sqrt(np3), theta, alpha, opts)
         iters[i] = inf
         
@@ -691,7 +660,6 @@ def stconvgauss(A: csc_matrix,
 
         info += 1 if iters[i] >= gauss_max_iterations else 0
         y[i] = 1  
-        logger.info(f"matrix-vector products, maxn, node, elapsed time: {iters[i]}, {gauss_max_iterations}, {i}, {perf_counter() - t0:.4f}")
         
     
     indx = np.argsort(allstconv)[::-1]
@@ -699,7 +667,5 @@ def stconvgauss(A: csc_matrix,
 
     k_nodes = indx[:nnodes]
     k_stconv = allstconv[:nnodes]
-
-    logger.info("gauss function completed")
 
     return k_nodes, k_stconv, info > 0, iters, allstconv

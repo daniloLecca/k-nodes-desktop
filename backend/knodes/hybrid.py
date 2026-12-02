@@ -5,11 +5,6 @@ from scipy.sparse.linalg import eigsh
 from scipy.sparse import csc_matrix
 from scipy.sparse.csgraph import connected_components
 from typing import Literal, Optional, Tuple, Dict, Any
-from time import perf_counter
-import logging
-
-logger = logging.getLogger(__name__)
-logging.basicConfig(level=logging.INFO)
 
 def sgcenhyb(A: csc_matrix, 
             fun_name: Literal["exp", "res"] = "exp", 
@@ -83,11 +78,9 @@ def sgcenhyb(A: csc_matrix,
 
     for i in range(low_rank_size):
         ei[k_lr[i]] = 1
-        t0 = perf_counter()
         allsg[i], iters[i] = gauss_exp(A, ei, theta, opts) if fun_name == "exp" else gauss_res(A, ei, theta, alpha, opts)
         ei[k_lr[i]] = 0
         info += 1 if iters[i] >= gauss_max_iterations else 0
-        logger.info(f"matrix-vector products, maxn, node, elapsed time: {iters[i]}, {gauss_max_iterations}, {i}, {perf_counter() - t0:.4f}")
         
     
     indx = np.argsort(allsg)[::-1]
@@ -173,10 +166,7 @@ def commhyb(A: csc_matrix,
     n_sub = A_sub.shape[0]
     
     if n_sub == 1:
-        logger.warning(f"the connected component of node {i} contains only the node itself.")
         return np.array([]), np.array([]), False, np.array([]), np.array([]), np.array([]), np.array([]), 0, [], "strong convergence"
-
-    logger.info(f"Extracted isolated network: {n_sub} nodes (original: {A.shape[0]} nodes).")
 
     ################################## END CONNECTED COMPONENT EXTRACTION ##########################
     if opts is None: 
@@ -210,7 +200,7 @@ def commhyb(A: csc_matrix,
     
     # perform Gauss quadrature only on the nodes identified by the low rank approximation
     for idx, j_local in enumerate(k_lr_local_indices):
-        t0 = perf_counter()
+
         if j_local == local_i:
             allcomm_local[idx], iters_local[idx] = gauss_exp(A_sub, y_local, theta, opts) if fun_name == "exp" else gauss_res(A_sub, y_local, theta, alpha, opts)
         else: 
@@ -226,7 +216,6 @@ def commhyb(A: csc_matrix,
             y_local[j_local] = 0
             
         info += 1 if iters_local[idx] >= gauss_max_iterations else 0
-        logger.info(f"matrix-vector products, maxn, node, elapsed time: {iters_local[idx]}, {gauss_max_iterations}, {k_lr[idx]}, {perf_counter() - t0:.4f}")
         
     # ordering of the indexes and communicabilities 
     indx_local = np.argsort(allcomm_local)[::-1]
@@ -251,8 +240,6 @@ def commhyb(A: csc_matrix,
     
     iters_full = np.zeros(n)
     iters_full[k_lr] = iters_local
-
-    logger.info("commhyb function completed")
 
     return k_nodes, k_comm, info > 0, iters_full, allcomm_full, k_lr, kcomm_lr, realN_lr, S_history_lr, low_rank_convergence
 
@@ -314,7 +301,6 @@ def stconvhyb(A: csc_matrix,
     n = A.shape[0]
 
     if n == 1:
-        logger.warning("the network has only 1 node, returning trivial result")
         return np.array([0]), np.array([1.0]), False, np.array([0]), np.array([1.0]), np.array([0]), np.array([1.0]), 0, [], "strong convergence"
 
     k_lr, kstconv_lr, realN_lr, S_history_lr = stconvlr(A, fun_name=fun_name, nnodes=opts["lr_nnodes"], opts=opts)
@@ -336,8 +322,6 @@ def stconvhyb(A: csc_matrix,
     # perform Gauss quadrature only on the nodes identified by the low rank approximation
     for idx, i in enumerate(k_lr):
         y[i] = 2  
-        t0 = perf_counter()
-
         allstconv1, inf = gauss_exp(A, y/np.sqrt(np3), theta, opts) if fun_name == "exp" else gauss_res(A, y/np.sqrt(np3), theta, alpha, opts)
         iters[idx] = inf
         
@@ -349,7 +333,6 @@ def stconvhyb(A: csc_matrix,
 
         info += 1 if iters[idx] >= gauss_max_iterations else 0
         y[i] = 1  
-        logger.info(f"matrix-vector products, maxn, node, elapsed time: {iters[idx]}, {gauss_max_iterations}, {i}, {perf_counter() - t0:.4f}")
     
     # ordering of the indexes and communicabilities 
     indx = np.argsort(allstconv)[::-1]
@@ -372,8 +355,6 @@ def stconvhyb(A: csc_matrix,
     allstconv_full[k_lr] = allstconv
     iters_full = np.zeros(n)
     iters_full[k_lr] = iters
-
-    logger.info("stconvhyb function completed")
 
     return k_nodes, k_stconv, info > 0, iters_full, allstconv_full, k_lr, kstconv_lr, realN_lr, S_history_lr, low_rank_convergence
 
