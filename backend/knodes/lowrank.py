@@ -3,12 +3,14 @@ from scipy.sparse import csc_matrix
 from scipy.sparse.csgraph import connected_components
 from typing import Optional, Dict, Any, Literal, Tuple
 import warnings
+from tqdm import tqdm
 from .spectral_deflation import eigsh_batch as _eigsh_batch, SOLVER_ERRORS
 
 def sgcenlr(A: csc_matrix, 
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
-            opts: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, np.ndarray, int, list]:
+            opts: Optional[Dict[str, Any]] = None,
+            verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, int, list]:
     """
     Identifies the top K-nodes of a complex network based on subgraph centrality via low-rank approximation.
     Computes eigenpairs incrementally in batches using PRIMME (IRBLEIGS equivalent), maintaining lower and upper bounds
@@ -37,6 +39,8 @@ def sgcenlr(A: csc_matrix,
         - 'lr_primme_tol' (float): Residual tolerance for PRIMME eigensolver (default: 1e-5).
         - 'lr_primme_max_iterations' (int): Maximum iterations for PRIMME solver (default: 5000).
         - 'lr_return_S' (bool): Whether to record and return candidate bounds history (default: False).
+    verbose : bool
+        Show a progress bar and elapsed time (default: False).
 
     Returns:
     -------
@@ -103,6 +107,7 @@ def sgcenlr(A: csc_matrix,
     flag = True # exit condition (checks if the VIP nodes are determined or the lower bounds stagnate)
     VA = None # contains all the computed eigenvectors
     
+    progress = tqdm(total=min(lr_max_iterations, n), desc="Low-rank subgraph centrality", disable=not verbose)
     while flag and (realN < min(lr_max_iterations, n)):
         # if all the eigenpairs of the current batch are used then a restart is needed
         if N >= len(lam):
@@ -196,6 +201,8 @@ def sgcenlr(A: csc_matrix,
         flag = (len(lis) > nnodes) and ((f_lam / n) > (lr_approximation_tol * Lmax))
         N += 1
         realN += 1
+        progress.update(1)
+    progress.close()
 
     # check convergence
     if flag:
@@ -230,7 +237,8 @@ def commlr(A: csc_matrix,
             i: int,
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
-            opts: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, np.ndarray, int, list]:
+            opts: Optional[Dict[str, Any]] = None,
+            verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, int, list]:
     """
     Identifies the top K-nodes most communicable with target node i via low-rank approximation.
     Extracts the connected component containing node i, computes eigenpairs incrementally using PRIMME,
@@ -262,6 +270,8 @@ def commlr(A: csc_matrix,
         - 'lr_primme_tol' (float): Residual tolerance for PRIMME eigensolver (default: 1e-5).
         - 'lr_primme_max_iterations' (int): Maximum iterations for PRIMME solver (default: 5000).
         - 'lr_return_S' (bool): Whether to record and return candidate bounds history (default: False).
+    verbose : bool
+        Show a progress bar and elapsed time (default: False).
 
     Returns:
     -------
@@ -350,6 +360,7 @@ def commlr(A: csc_matrix,
     VA = None 
     lis_local = np.array([])
     
+    progress = tqdm(total=min(lr_max_iterations, n_sub), desc="Low-rank communicability", disable=not verbose)
     while flag and (realN < min(lr_max_iterations, n_sub)):
         if N >= len(lam):
             if restype == 1:
@@ -426,6 +437,8 @@ def commlr(A: csc_matrix,
         flag = (len(lis_local) > nnodes) and ((np.abs(np.mean(contr))) > (lr_approximation_tol * Fmax))
         N += 1
         realN += 1
+        progress.update(1)
+    progress.close()
 
     if flag:
         nk = len(lis_local)
@@ -460,7 +473,8 @@ def commlr(A: csc_matrix,
 def stconvlr(A: csc_matrix, 
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
-            opts: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, np.ndarray, int, list]:
+            opts: Optional[Dict[str, Any]] = None,
+            verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, int, list]:
     """
     Identifies the top K-nodes of a complex network based on starting convenience via low-rank approximation.
     Starting convenience measures the overall communicability of a node to all other nodes in the network:
@@ -491,6 +505,8 @@ def stconvlr(A: csc_matrix,
         - 'lr_primme_tol' (float): Residual tolerance for PRIMME eigensolver (default: 1e-5).
         - 'lr_primme_max_iterations' (int): Maximum iterations for PRIMME solver (default: 5000).
         - 'lr_return_S' (bool): Whether to record and return candidate bounds history (default: False).
+    verbose : bool
+        Show a progress bar and elapsed time (default: False).
 
     Returns:
     -------
@@ -560,6 +576,7 @@ def stconvlr(A: csc_matrix,
     flag = True # exit condition (checks if the VIP nodes are determined or the lower bounds stagnate)
     VA = None # contains all the computed eigenvectors
     
+    progress = tqdm(total=min(lr_max_iterations, n), desc="Low-rank starting convenience", disable=not verbose)
     while flag and (realN < min(lr_max_iterations, n)):
         # if all the eigenpairs of the current batch are used then a restart is needed
         if N >= len(lam):
@@ -657,6 +674,8 @@ def stconvlr(A: csc_matrix,
         flag = (len(lis) > nnodes) and ((np.abs(np.mean(contr))) > (lr_approximation_tol * Fmax))
         N += 1
         realN += 1
+        progress.update(1)
+    progress.close()
 
     # check convergence
     if flag:

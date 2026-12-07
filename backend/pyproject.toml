@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "knodes"
-version = "1.0.0"
+version = "1.0.2"
 description = "Network oriented detection and selection of key nodes."
 readme = "README.md"
 license = "MIT"
@@ -14,6 +14,7 @@ dependencies = [
     "scipy>=1.10",
     "networkx>=3.0",
     "primme>=3.2; sys_platform != 'win32'",
+    "tqdm>=4.66",
 ]
 
 [project.urls]

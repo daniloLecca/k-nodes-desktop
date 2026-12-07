@@ -5,11 +5,13 @@ from scipy.sparse.linalg import eigsh
 from scipy.sparse import csc_matrix
 from scipy.sparse.csgraph import connected_components
 from typing import Literal, Optional, Tuple, Dict, Any
+from tqdm import tqdm
 
 def sgcenhyb(A: csc_matrix, 
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
-            opts: Optional[Dict[str, Any]] = None) -> Tuple[
+            opts: Optional[Dict[str, Any]] = None,
+            verbose: bool = False) -> Tuple[
                 np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray, np.ndarray, np.ndarray, int, list, 
                 Literal['no convergence', 'strong convergence', 'weak convergence']]:
     """
@@ -35,6 +37,7 @@ def sgcenhyb(A: csc_matrix,
         - 'gauss_largest_eigenvalue' (float): Upper bound on lambda_max(A) (default: computed via eigsh).
         - 'alpha' (float): Resolvent attenuation factor (required if fun_name == 'res').
         - Low-rank options passed to sgcenlr ('lr_max_iterations', 'lr_approximation_tol', 'lr_primme_batch_size', etc.).
+        - verbose (bool): Show progress bars and elapsed time (default: False).
 
     Returns:
     -------
@@ -63,7 +66,7 @@ def sgcenhyb(A: csc_matrix,
 
     n = A.shape[0]
 
-    k_lr, ksgc_lr, realN_lr, S_history_lr = sgcenlr(A, fun_name=fun_name, nnodes=opts["lr_nnodes"], opts=opts)
+    k_lr, ksgc_lr, realN_lr, S_history_lr = sgcenlr(A, fun_name=fun_name, nnodes=opts["lr_nnodes"], opts=opts, verbose=verbose)
 
     low_rank_size = k_lr.shape[0]
     allsg = np.zeros(low_rank_size)
@@ -76,7 +79,7 @@ def sgcenhyb(A: csc_matrix,
     if fun_name == 'res' and not (0 < alpha < 1 / theta):
         raise ValueError(f"alpha must be in (0, {1/theta:.6f}), got {alpha}")
 
-    for i in range(low_rank_size):
+    for i in tqdm(range(low_rank_size), desc="Hybrid subgraph centrality", disable=not verbose):
         ei[k_lr[i]] = 1
         allsg[i], iters[i] = gauss_exp(A, ei, theta, opts) if fun_name == "exp" else gauss_res(A, ei, theta, alpha, opts)
         ei[k_lr[i]] = 0
@@ -102,7 +105,8 @@ def commhyb(A: csc_matrix,
             i: int,
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
-            opts: Optional[Dict[str, Any]] = None) -> Tuple[
+            opts: Optional[Dict[str, Any]] = None,
+            verbose: bool = False) -> Tuple[
                 np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray, np.ndarray, np.ndarray, int, list, 
                 Literal['no convergence', 'strong convergence', 'weak convergence']]:
     """
@@ -131,6 +135,7 @@ def commhyb(A: csc_matrix,
         - 'gauss_largest_eigenvalue' (float): Upper bound on lambda_max(A_sub) (default: computed via eigsh on component).
         - 'alpha' (float): Resolvent attenuation factor in (0, 1/lambda_max) (required if fun_name == 'res').
         - Low-rank options passed to commlr ('lr_max_iterations', 'lr_approximation_tol', 'lr_primme_batch_size', etc.).
+        - verbose (bool): Show progress bars and elapsed time (default: False).
 
     Returns:
     -------
@@ -183,7 +188,7 @@ def commhyb(A: csc_matrix,
         raise ValueError(f"alpha must be in (0, {1/theta:.6f}), got {alpha}")
 
     # WARNING: nnodes (parameter commlr) should be big enough otherwise some nodes get filtered out
-    k_lr, kcomm_lr, realN_lr, S_history_lr = commlr(A, i, fun_name=fun_name, nnodes=opts["lr_nnodes"], opts=opts)
+    k_lr, kcomm_lr, realN_lr, S_history_lr = commlr(A, i, fun_name=fun_name, nnodes=opts["lr_nnodes"], opts=opts, verbose=verbose)
 
     low_rank_size = k_lr.shape[0]
     allcomm_local = np.zeros(low_rank_size)
@@ -199,7 +204,7 @@ def commhyb(A: csc_matrix,
     y_local[local_i] = 1
     
     # perform Gauss quadrature only on the nodes identified by the low rank approximation
-    for idx, j_local in enumerate(k_lr_local_indices):
+    for idx, j_local in tqdm(enumerate(k_lr_local_indices), total=low_rank_size, desc="Hybrid communicability", disable=not verbose):
 
         if j_local == local_i:
             allcomm_local[idx], iters_local[idx] = gauss_exp(A_sub, y_local, theta, opts) if fun_name == "exp" else gauss_res(A_sub, y_local, theta, alpha, opts)
@@ -246,7 +251,8 @@ def commhyb(A: csc_matrix,
 def stconvhyb(A: csc_matrix, 
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
-            opts: Optional[Dict[str, Any]] = None) -> Tuple[
+            opts: Optional[Dict[str, Any]] = None,
+            verbose: bool = False) -> Tuple[
                 np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray, np.ndarray, np.ndarray, int, list, 
                 Literal['no convergence', 'strong convergence', 'weak convergence']]:
     """
@@ -272,6 +278,7 @@ def stconvhyb(A: csc_matrix,
         - 'gauss_largest_eigenvalue' (float): Upper bound on lambda_max(A) (default: computed via eigsh).
         - 'alpha' (float): Resolvent attenuation factor in (0, 1/lambda_max) (required if fun_name == 'res').
         - Low-rank options passed to stconvlr ('lr_max_iterations', 'lr_approximation_tol', 'lr_primme_batch_size', etc.).
+        - verbose (bool): Show progress bars and elapsed time (default: False).
 
     Returns:
     -------
@@ -303,7 +310,7 @@ def stconvhyb(A: csc_matrix,
     if n == 1:
         return np.array([0]), np.array([1.0]), False, np.array([0]), np.array([1.0]), np.array([0]), np.array([1.0]), 0, [], "strong convergence"
 
-    k_lr, kstconv_lr, realN_lr, S_history_lr = stconvlr(A, fun_name=fun_name, nnodes=opts["lr_nnodes"], opts=opts)
+    k_lr, kstconv_lr, realN_lr, S_history_lr = stconvlr(A, fun_name=fun_name, nnodes=opts["lr_nnodes"], opts=opts, verbose=verbose)
 
     low_rank_size = k_lr.shape[0]
     allstconv = np.zeros(low_rank_size)
@@ -320,7 +327,7 @@ def stconvhyb(A: csc_matrix,
     nm1 = n - 1
 
     # perform Gauss quadrature only on the nodes identified by the low rank approximation
-    for idx, i in enumerate(k_lr):
+    for idx, i in tqdm(enumerate(k_lr), total=low_rank_size, desc="Hybrid starting convenience", disable=not verbose):
         y[i] = 2  
         allstconv1, inf = gauss_exp(A, y/np.sqrt(np3), theta, opts) if fun_name == "exp" else gauss_res(A, y/np.sqrt(np3), theta, alpha, opts)
         iters[idx] = inf

@@ -1,14 +1,15 @@
 import importlib
+from io import BytesIO
 import sys
 from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
-from scipy.io import loadmat
+from scipy.io import loadmat, savemat
 from scipy.linalg import expm
 from scipy.sparse import csc_matrix
 
-from knodes import centralities_nx, gauss, hybrid, lowrank, spectral_deflation
+from knodes import centralities_nx, gauss, hybrid, io, lowrank, spectral_deflation
 
 
 def load_karate_adjacency() -> csc_matrix:
@@ -16,6 +17,31 @@ def load_karate_adjacency() -> csc_matrix:
     mat_data = loadmat(graph_path)
     adjacency = next(value for key, value in mat_data.items() if not key.startswith("__"))
     return csc_matrix(adjacency)
+
+
+def test_extract_complex_network_from_files_reads_mat_json_and_gexf():
+    mat_file = BytesIO()
+    savemat(mat_file, {"adjacency": np.array([[0, 2], [0, 0]])})
+    mat_file.seek(0)
+    mat_network = io.extract_complex_network_from_files(mat_file, ".mat")
+    np.testing.assert_array_equal(mat_network.toarray(), [[0, 1], [1, 0]])
+
+    json_file = BytesIO(
+        b'{"nodes":[{"key":"a"},{"key":"c"}],'
+        b'"edges":[{"source":"a","target":"c"}]}'
+    )
+    json_network = io.extract_complex_network_from_files(json_file, ".json")
+    np.testing.assert_array_equal(json_network.toarray(), [[0, 1], [1, 0]])
+
+    gexf_file = BytesIO(
+        b'<?xml version="1.0" encoding="UTF-8"?>'
+        b'<gexf xmlns="http://www.gexf.net/1.2draft"><graph>'
+        b'<nodes><node id="a"/><node id="b"/></nodes>'
+        b'<edges><edge id="0" source="a" target="b"/></edges>'
+        b'</graph></gexf>'
+    )
+    gexf_network = io.extract_complex_network_from_files(gexf_file, ".gexf")
+    np.testing.assert_array_equal(gexf_network.toarray(), [[0, 1], [1, 0]])
 
 
 def test_approximate_subgraph_centralities_match_exact_karate_top_k():
@@ -69,6 +95,68 @@ def test_approximate_subgraph_centralities_match_exact_karate_top_k():
     assert hybrid_nodes.shape == hybrid_scores.shape == (top_k,)
     assert np.isfinite(hybrid_scores).all()
     np.testing.assert_array_equal(hybrid_nodes, exact_top_nodes)
+
+
+def test_verbose_progress_is_enabled_for_all_matrix_function_algorithms(monkeypatch):
+    adjacency = csc_matrix([[0, 1], [1, 0]])
+    options = {
+        "gauss_largest_eigenvalue": 1.0,
+        "gauss_max_iterations": 4,
+        "gauss_tol": 1e-8,
+        "lr_max_iterations": 2,
+        "lr_max_eigenvectors": 2,
+        "lr_approximation_tol": 1e6,
+        "lr_weak_convergence_tol": 0.0,
+        "lr_min_additional_nodes": 0,
+        "lr_max_additional_nodes": 0,
+        "lr_primme_batch_size": 1,
+        "lr_primme_tol": 1e-8,
+        "lr_primme_max_iterations": 5000,
+        "lr_nnodes": 2,
+        "lr_return_S": False,
+    }
+    progress_calls = []
+
+    def iterable_progress(iterable, **kwargs):
+        progress_calls.append(kwargs)
+        return iterable
+
+    class ManualProgress:
+        def update(self, amount):
+            pass
+
+        def close(self):
+            pass
+
+    def manual_progress(**kwargs):
+        progress_calls.append(kwargs)
+        return ManualProgress()
+
+    monkeypatch.setattr(gauss, "tqdm", iterable_progress)
+    monkeypatch.setattr(lowrank, "tqdm", manual_progress)
+    monkeypatch.setattr(hybrid, "tqdm", iterable_progress)
+
+    algorithms = (
+        (gauss.sgcengauss, (adjacency,)),
+        (gauss.commgauss, (adjacency, 0)),
+        (gauss.stconvgauss, (adjacency,)),
+        (lowrank.sgcenlr, (adjacency,)),
+        (lowrank.commlr, (adjacency, 0)),
+        (lowrank.stconvlr, (adjacency,)),
+        (hybrid.sgcenhyb, (adjacency,)),
+        (hybrid.commhyb, (adjacency, 0)),
+        (hybrid.stconvhyb, (adjacency,)),
+    )
+    for algorithm, args in algorithms:
+        algorithm(*args, opts=options, verbose=True)
+
+    assert len(progress_calls) == 12
+    assert all(call["disable"] is False for call in progress_calls)
+
+    progress_calls.clear()
+    gauss.sgcengauss(adjacency, opts=options)
+    assert len(progress_calls) == 1
+    assert progress_calls[0]["disable"] is True
 
 
 def test_networkx_centrality_returns_finite_karate_top_k():

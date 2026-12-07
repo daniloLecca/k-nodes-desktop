@@ -15,20 +15,56 @@ K-NODES requires Python 3.9 or newer. Python 3.10–3.12 is recommended.
 python -m pip install knodes
 ```
 
-For an isolated environment, create and activate a virtual environment before
-installing:
+### Create and activate a virtual environment
+
+Run these commands from the folder where you want to keep your Python project.
+The first command creates a local `.venv` directory; activate it using the
+instructions for your operating system and shell.
+
+**Windows — PowerShell**
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+**Windows — Command Prompt**
+
+```bat
+py -m venv .venv
+.\.venv\Scripts\activate.bat
+```
+
+**Windows — Git Bash**
 
 ```bash
 python -m venv .venv
+source .venv/Scripts/activate
+```
+
+**macOS and Linux**
+
+```bash
+python3 -m venv .venv
 source .venv/bin/activate
+```
+
+When activation succeeds, your shell prompt usually shows `(.venv)`. Upgrade
+pip and install K-NODES while the environment is active:
+
+```bash
 python -m pip install --upgrade pip
 python -m pip install knodes
 ```
 
-In Windows PowerShell, activate the environment with:
+If PowerShell blocks the activation script, use the Command Prompt activation
+command above or run the environment's Python directly from
+`.venv\Scripts\python.exe`.
 
-```powershell
-.\.venv\Scripts\Activate.ps1
+To leave the environment later, run:
+
+```bash
+deactivate
 ```
 
 The package installs NumPy, SciPy, and NetworkX. PRIMME is installed on
@@ -100,10 +136,38 @@ top_labels = [vertex_labels[int(index)] for index in top_indices]
 print(list(zip(top_labels, top_scores)))
 ```
 
+You can also load a network from a MATLAB `.mat`, GEXF `.gexf`, or
+Graphology-compatible `.json` file. Pass an open binary file and its extension
+to `knodes.io.extract_complex_network_from_files`:
+
+```python
+from knodes import gauss, io
+
+with open("network.json", "rb") as graph_file:
+    adjacency = io.extract_complex_network_from_files(graph_file, ".json")
+
+top_nodes, scores, *_ = gauss.sgcengauss(
+    adjacency, fun_name="exp", nnodes=5
+)
+print(list(zip(top_nodes, scores)))
+```
+
+MATLAB files must contain exactly one non-metadata variable representing the
+adjacency matrix. Graphology JSON files need a `nodes` array of objects with
+`key` values and an `edges` array with `source` and `target` keys. GEXF files
+are read as XML. All formats produce an unweighted, undirected CSC matrix;
+the JSON `nodes` order determines its vertex indices. The returned matrix
+does not include a mapping back to external vertex labels or keys.
+
 The matrix must be square and symmetric for the matrix-function algorithms.
 The low-rank methods are designed for unweighted adjacency matrices. For
 communicability methods, the source vertex `i` is a zero-based matrix index;
 an isolated source vertex has no other vertices to rank.
+
+All nine matrix-function algorithms accept `verbose=True` to display a
+progress bar with elapsed time; progress output is disabled by default. This
+option is available on `sgcengauss`, `commgauss`, `stconvgauss`, `sgcenlr`,
+`commlr`, `stconvlr`, `sgcenhyb`, `commhyb`, and `stconvhyb`.
 
 ## Measures and functions
 
@@ -274,6 +338,7 @@ All public functions and their detailed parameter descriptions are available
 in the module docstrings:
 
 - `knodes.generate`
+- `knodes.io`
 - `knodes.gauss`
 - `knodes.lowrank`
 - `knodes.hybrid`

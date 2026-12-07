@@ -18,6 +18,7 @@
     const selectedNodeId = ref(null)
     const isFullscreen = ref(false)
     const loadingState = ref('')
+    const visualizationError = ref('')
     const nodeToZoom = ref(1)
     const displayNodeSearchBar = ref(false)
     let previousBodyOverflow = ''
@@ -26,6 +27,22 @@
 
     let draggedNode = null;
     let isDragging = false;
+
+    function hasWebGLSupport () {
+        const canvas = document.createElement('canvas')
+        const context = canvas.getContext('webgl2')
+            || canvas.getContext('webgl')
+            || canvas.getContext('experimental-webgl')
+
+        if (!context) return false
+
+        context.getExtension('WEBGL_lose_context')?.loseContext()
+        return true
+    }
+
+    function setWebGLError () {
+        visualizationError.value = 'WebGL is unavailable, so the graph cannot be displayed. In Chrome, enable Settings > System > Use graphics acceleration when available, restart Chrome, and reload this page. In the desktop app, check that GPU acceleration and graphics drivers are enabled.'
+    }
 
     // ratio = 1 -> default zoom
     // zoom in -> ratio drops
@@ -112,6 +129,11 @@
         if (!(container instanceof HTMLElement)) return
 
         try {
+            if (!hasWebGLSupport()) {
+                setWebGLError()
+                return
+            }
+
             // checks if the store is empty, the store is emptied every time the user goes to the home page
             if (!Object.keys(positions.currentLayer).length) {
                 nprogress.start()
@@ -212,6 +234,8 @@
             
         } catch (error) {
             console.error('Failed to initialize Sigma graph:', error)
+            visualizationError.value = 'The graph could not be initialized. Please reload the page and try again.'
+            if (!hasWebGLSupport()) setWebGLError()
         }
     })
 
@@ -236,6 +260,9 @@
                 The network has {{ complexNetworkStore.selfLoops }} self loop(s). Self loops have been removed.
             </p>
             <p><i>{{ loadingState }}</i></p>
+        </div>
+        <div v-if="visualizationError" class="visualization-error" role="alert">
+            {{ visualizationError }}
         </div>
         <div class="node-search-bar" v-if="displayNodeSearchBar">
             <input type="number" name="nodeToZoom" id="nodeToZoom" placeholder="Vertex index (1-n)" autofocus v-model="nodeToZoom" min="1" :max="complexNetworkStore.nnodes" @keypress.enter="searchNode()">
@@ -301,6 +328,21 @@
 
     .title {
         position: absolute;
+    }
+
+    .visualization-error {
+        position: absolute;
+        z-index: 1;
+        top: 50%;
+        left: 50%;
+        width: min(42rem, calc(100% - 2rem));
+        padding: 1rem 1.25rem;
+        transform: translate(-50%, -50%);
+        border: 1px solid var(--color-button-danger);
+        border-radius: 0.75rem;
+        background: var(--color-background-soft);
+        color: var(--color-text);
+        box-shadow: 0 12px 24px var(--color-shadow-sm);
     }
 
     main {

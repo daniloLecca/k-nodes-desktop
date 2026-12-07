@@ -1,0 +1,148 @@
+% Provenance of graph datasets in backend/graphs/ (BibTeX format)
+
+% Java.gexf (1,538 nodes, 8,032 edges)
+@misc{gephi_java_gexf,
+  author       = {Bastian, Mathieu and Heymann, S{\'e}bastien and Jacomy, Mathieu},
+  title        = {Java.gexf: Java Class Dependency Network (Gephi Sample Dataset)},
+  howpublished = {\url{https://gephi.org/}},
+  year         = {2009},
+  note         = {Distributed as a built-in sample dataset with Gephi (1,538 nodes, 8,032 directed edges)}
+}
+
+% WebAtlas_EuroSiS.gexf (1,285 nodes, 7,524 edges)
+@misc{webatlas_eurosis_gexf,
+  author       = {{WebAtlas / Gephi}},
+  title        = {EuroSiS-WebAtlas: European Science in Society Web Hyperlink Network},
+  howpublished = {\url{https://gephi.org/}},
+  note         = {Sample dataset from the European Science in Society (EuroSiS) WebAtlas mapping study across 12 European countries (1,285 nodes, 7,524 edges)}
+}
+
+% adjacency_22july06.mat (22,963 nodes, 48,436 undirected edges)
+@misc{newman2006as22july06,
+  author       = {Newman, Mark E. J.},
+  title        = {as-22july06: Internet Autonomous Systems Network Snapshot},
+  howpublished = {\url{http://www-personal.umich.edu/~mejn/netdata/}},
+  year         = {2006},
+  note         = {Symmetrized snapshot of Internet routers from July 22, 2006 (22,963 nodes, 48,436 edges; 96,872 nonzeros), also distributed via the SuiteSparse Matrix Collection}
+}
+
+% adjacency_cond-mat-2005.mat (40,421 nodes, 175,692 undirected edges)
+@article{newman2001condmat2005,
+  author  = {Newman, Mark E. J.},
+  title   = {The structure of scientific collaboration networks},
+  journal = {Proceedings of the National Academy of Sciences},
+  volume  = {98},
+  number  = {2},
+  pages   = {404--409},
+  year    = {2001},
+  note    = {Updated cond-mat-2005 coauthorship network from arXiv Condensed Matter (1995--2005; 40,421 nodes, 175,692 edges), from Mark Newman's network data collection}
+}
+
+% adjacency_facebook.mat (63,731 nodes, 817,090 undirected edges)
+@inproceedings{viswanath2009facebook,
+  author    = {Viswanath, Bimal and Mislove, Alan and Cha, Meeyoung and Gummadi, Krishna P.},
+  title     = {On the Evolution of User Interaction in Facebook},
+  booktitle = {Proceedings of the 2nd ACM SIGCOMM Workshop on Social Networks (WOSN '09)},
+  series    = {WOSN '09},
+  year      = {2009},
+  address   = {Barcelona, Spain},
+  pages     = {37--42},
+  url       = {http://socialnetworks.mpi-sws.org/data-wosn2009.html},
+  note      = {Facebook New Orleans friendship network (63,731 nodes, 817,090 edges)}
+}
+
+% adjacency_karate.mat (34 nodes, 78 undirected edges)
+@article{zachary1977karate,
+  author    = {Zachary, Wayne W.},
+  title     = {An Information Flow Model for Conflict and Fission in Small Groups},
+  journal   = {Journal of Anthropological Research},
+  volume    = {33},
+  number    = {4},
+  pages     = {452--473},
+  year      = {1977},
+  publisher = {University of Chicago Press},
+  note      = {Zachary's Karate Club network (34 nodes, 78 edges)}
+}
+
+% adjacency_power.mat (4,941 nodes, 6,594 undirected edges)
+@article{watts1998power,
+  author    = {Watts, Duncan J. and Strogatz, Steven H.},
+  title     = {Collective dynamics of `small-world' networks},
+  journal   = {Nature},
+  volume    = {393},
+  number    = {6684},
+  pages     = {440--442},
+  year      = {1998},
+  publisher = {Nature Publishing Group},
+  doi       = {10.1038/30918},
+  note      = {Western States Power Grid of the United States (4,941 nodes, 6,594 edges)}
+}
+
+% adjacency_yeast.mat (2,114 nodes, 2,240 undirected edges)
+@article{jeong2001yeast,
+  author    = {Jeong, Hawoong and Mason, Sean P. and Barab{\'a}si, Albert-L{\'a}szl{\'o} and Oltvai, Zolt{\'a}n N.},
+  title     = {Lethality and centrality in protein networks},
+  journal   = {Nature},
+  volume    = {411},
+  number    = {6833},
+  pages     = {41--42},
+  year      = {2001},
+  publisher = {Nature Publishing Group},
+  doi       = {10.1038/35075138},
+  note      = {Saccharomyces cerevisiae protein-protein interaction network (2,114 nodes, 2,240 edges)}
+}
+
+% arctic.json (1,715 nodes, 6,676 edges)
+@misc{jacomy_arctic_json,
+  author       = {Jacomy, Alexis},
+  title        = {arctic.gexf / arctic.json (Sigma.js Example Dataset)},
+  howpublished = {\url{https://github.com/jacomyal/sigma.js}},
+  note         = {Standard sample network dataset distributed in Sigma.js examples (1,715 nodes, 6,676 edges)}
+}
+
+% celegans.gexf (306 nodes, 2,345 edges)
+@article{white1986celegans,
+  author    = {White, John G. and Southgate, Eileen and Thomson, J. Nichol and Brenner, Sydney},
+  title     = {The structure of the nervous system of the nematode Caenorhabditis elegans},
+  journal   = {Philosophical Transactions of the Royal Society of London. Series B, Biological Sciences},
+  volume    = {314},
+  number    = {1165},
+  pages     = {1--340},
+  year      = {1986},
+  publisher = {The Royal Society},
+  doi       = {10.1098/rstb.1986.0056},
+  note      = {C. elegans somatic neural network (306 nodes, 2,345 edges), popularized in network science by Watts \& Strogatz (1998)}
+}
+
+% large-graph.json (10,000 nodes, 19,995 edges)
+@misc{jacomy_large_graph_json,
+  author       = {Jacomy, Alexis},
+  title        = {large-graph.json (Sigma.js Large Graph Example Dataset)},
+  howpublished = {\url{https://github.com/jacomyal/sigma.js}},
+  note         = {Benchmark sample graph dataset distributed with Sigma.js (10,000 nodes, 19,995 edges)}
+}
+
+% les-miserables.json (77 nodes, 254 edges)
+@book{knuth1993lesmiserables,
+  author    = {Knuth, Donald E.},
+  title     = {The Stanford GraphBase: A Platform for Combinatorial Computing},
+  publisher = {ACM Press / Addison-Wesley},
+  address   = {New York, NY / Reading, MA},
+  year      = {1993},
+  isbn      = {978-0-201-54275-2},
+  note      = {Les Mis{\'e}rables character co-appearance network (77 nodes, 254 edges), originally jean.dat}
+}
+
+% yeast.gexf (2,361 nodes, 7,182 edges)
+@article{bu2003yeast,
+  author    = {Bu, Dongbo and Zhao, Yi and Cai, Lun and Xue, Hong and Zhu, Xiaopeng and Lu, Hongchao and Zhang, Jingfen and Sun, Shiwei and Ling, Lunjiang and Zhang, Nan and Li, Guojie and Chen, Runsheng},
+  title     = {Topological structure analysis of the protein-protein interaction network in budding yeast},
+  journal   = {Nucleic Acids Research},
+  volume    = {31},
+  number    = {9},
+  pages     = {2443--2450},
+  year      = {2003},
+  publisher = {Oxford University Press},
+  doi       = {10.1093/nar/gkg340},
+  note      = {Saccharomyces cerevisiae protein-protein interaction network (2,361 nodes, 7,182 edges)}
+}

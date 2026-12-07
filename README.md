@@ -37,17 +37,41 @@ code may cause; see the file License.md for details.
 
 ## Table of contents
 
-* [Getting started](#getting-started)
-  * [Web version](#web-version)
-  * [Desktop](#desktop-version)
-    * [Windows](#windows)
-    * [MacOS](#macos)
-    * [Linux](#linux)
-  * [Python library (pip)](#python-library-pip)
-  * [Standalone package zip](#standalone-package-zip)
-  * [Build from source](#build-from-source)
-* [Description](#description)
-* [Usage](#usage)
+- [K-NODES](#k-nodes)
+  - [DESCRIPTION](#description)
+  - [DISCLAIMER](#disclaimer)
+  - [Table of contents](#table-of-contents)
+  - [Getting started](#getting-started)
+    - [Web version](#web-version)
+    - [Desktop version](#desktop-version)
+      - [Windows](#windows)
+        - [Step 1](#step-1)
+        - [Step 2](#step-2)
+      - [MacOS](#macos)
+        - [Method 1: Remove the Quarantine Flag](#method-1-remove-the-quarantine-flag)
+        - [Method 2: System Settings Override](#method-2-system-settings-override)
+      - [Linux](#linux)
+        - [Step 1: Make the AppImage executable](#step-1-make-the-appimage-executable)
+        - [Step 2: Ensure Fuse2 is installed](#step-2-ensure-fuse2-is-installed)
+        - [Step 3: Run the application](#step-3-run-the-application)
+    - [Python library (`pip`)](#python-library-pip)
+    - [Standalone package ZIP](#standalone-package-zip)
+    - [Build from source](#build-from-source)
+      - [1. Install the prerequisites](#1-install-the-prerequisites)
+      - [2. Get the source code](#2-get-the-source-code)
+      - [3. Install project dependencies](#3-install-project-dependencies)
+      - [4. Test and build the desktop application](#4-test-and-build-the-desktop-application)
+  - [Description](#description-1)
+  - [Usage](#usage)
+    - [Network input and synthetic graph generation](#network-input-and-synthetic-graph-generation)
+    - [Visualization and interaction](#visualization-and-interaction)
+    - [Centrality computation](#centrality-computation)
+    - [Results diagnostics and exportation](#results-diagnostics-and-exportation)
+  - [Library demos](#library-demos)
+  - [Tutorial and verification](#tutorial-and-verification)
+  - [Reproducing the numerical experiments](#reproducing-the-numerical-experiments)
+    - [A. Arctic network: hybrid method versus Gauss quadrature](#a-arctic-network-hybrid-method-versus-gauss-quadrature)
+    - [B. Performance comparison with SoftNet](#b-performance-comparison-with-softnet)
 
 ## Getting started
 
@@ -81,7 +105,7 @@ if nothing gets displayed, you can install it at [Microsoft Visual C++ Redistrib
 
 Open *K-NODES Setup 1.0.0.exe*. If a Microsoft security windows opens up, click *More info > Run anyway*.
 
-***
+---
 
 #### MacOS
 
@@ -120,7 +144,7 @@ sudo xattr -cr /Applications/K-NODES.app
 5. You will see a notice: "K-NODES was blocked from use because it is not from an identified developer."
 6. Click Open Anyway next to the notice and confirm with your admin password or Touch ID.
 
-***
+---
 
 #### Linux
 
@@ -199,8 +223,10 @@ The package provides the calculation modules independently of the FastAPI
 application, for example:
 
 ```python
-from knodes import gauss, lowrank, hybrid, centralities_nx
+from knodes import gauss, lowrank, hybrid, centralities_nx, io
 ```
+
+Further information is provided on [PyPI](https://pypi.org/project/knodes/), the Python Software Package Index.
 
 ---
 
@@ -381,7 +407,7 @@ K-NODES proposes itself as a fast, reliable and accurate alternative for network
 
 What differentiates K-NODES from the other tools is its unique architecture. An entirely *Python-driven* stack, with the aid of NumPy, SciPy, Networkx and FastAPI, establishes an excellent solution for performing accurate scientific calculations.
 
-The entire GUI is built on top of Vue.js and employs specific tools and libraries in order to provide great performance and high usability. For example, leveraging [Sigma.js v2](https://www.sigmajs.org/) for network visualization ensures a smooth user experience, capable of handling the visualization of hundreds of thousands of nodes.
+The entire GUI is built on top of Vue.js and employs specific tools and libraries in order to provide great performance and high usability. For example, leveraging [Sigma.js v3](https://www.sigmajs.org/) for network visualization ensures a smooth user experience, capable of handling the visualization of hundreds of thousands of nodes.
 
 The neat separation between *frontend* and *backend* yields the possibility to scale and maintain them independently.
 
@@ -416,7 +442,7 @@ Alternatively, one can generate a synthetic complex network using either the Bar
 
 ![generation-and-upload](/frontend/public/imgs/random-generation-popup.png)
 
-***
+---
 
 ### Visualization and interaction
 
@@ -457,6 +483,33 @@ Results diagnostics comprehend a *snapshot* of the adjacency matrix sparsity pat
 
 > [!TIP]
 > Try hovering over the plots to observe additional information.
+
+## Library demos
+
+In order to explain how to interact with the different functionalities of K-NODES library, some demo files are provided.
+
+Check the latest release on [Github Releases](https://github.com/daniloLecca/k-nodes-desktop/releases) and download the `demos.zip` compressed directory. The archive contains:
+
+* 3 demo files, namely `demo_a.py`, `demo_b.py`, `demo_c.py`
+* An already configured virtual environment, no additional setup is needed
+* `graphs/` directory which includes 3 real-world graph files.
+
+To run the code, open the terminal from the root (`demos/`) and execute:
+
+```bash
+.venv/bin/python demo_file_name.py
+```
+
+Otherwise, you can run:
+
+```bash
+source .venv/bin/activate
+python demo_file_name.py
+```
+
+where `demo_file_name.py` must be either `demo_a.py`, `demo_b.py`, `demo_c.py`.
+
+For further information you can refer to the README.md file inside the `demos/` directory.
 
 ## Tutorial and verification
 

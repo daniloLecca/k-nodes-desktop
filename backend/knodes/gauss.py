@@ -5,6 +5,7 @@ from scipy.sparse import csc_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.linalg import norm, eigh_tridiagonal
 from typing import Literal, Optional, Tuple, Dict, Any, Union
+from tqdm import tqdm
 import warnings
 
 def expm_eig(T: np.ndarray, mu: float = 0.0) -> float:
@@ -434,7 +435,8 @@ def gauss_res(A: Union[csc_matrix, np.ndarray], u: np.ndarray, rho: float, alpha
 def sgcengauss(A: csc_matrix, 
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
-            opts: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
+            opts: Optional[Dict[str, Any]] = None,
+            verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
     """
     Computes subgraph centrality for all nodes in the network via Gauss quadrature and extracts the top K-nodes.
     For each node i, evaluates the bilinear form e_i' * f(A) * e_i where f is exp(A) or the resolvent (I - alpha*A)^(-1).
@@ -449,6 +451,7 @@ def sgcengauss(A: csc_matrix,
             - "gauss_max_iterations": Maximum Lanczos iterations per node (default: 200).
             - "gauss_largest_eigenvalue": Upper bound on lambda_max(A) (default: computed via eigsh).
             - "alpha": Resolvent parameter (required if fun_name == "res", must satisfy 0 < alpha < 1/lambda_max).
+        verbose (bool): Show a progress bar and elapsed time (default: False).
 
     Returns:
         Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
@@ -478,7 +481,7 @@ def sgcengauss(A: csc_matrix,
     if fun_name == 'res' and not (0 < alpha < 1 / theta):
         raise ValueError(f"alpha must be in (0, {1/theta:.6f}), got {alpha}")
 
-    for i in range(n):
+    for i in tqdm(range(n), desc="Gauss subgraph centrality", disable=not verbose):
         ei[i] = 1
         allsg[i], iters[i] = gauss_exp(A, ei, theta, opts) if fun_name == "exp" else gauss_res(A, ei, theta, alpha, opts)
         ei[i] = 0
@@ -498,7 +501,8 @@ def commgauss(A: csc_matrix,
             i: int, 
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
-            opts: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
+            opts: Optional[Dict[str, Any]] = None,
+            verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
     """
     Computes communicability between target node i and all other nodes via Gauss quadrature and polarization identity.
     Extracts the connected component of node i for numerical stability. 
@@ -514,6 +518,7 @@ def commgauss(A: csc_matrix,
             - "gauss_max_iterations": Maximum Lanczos iterations per node evaluation (default: 200).
             - "gauss_largest_eigenvalue": Upper bound on lambda_max of the connected component (default: computed via eigsh).
             - "alpha": Resolvent parameter (required if fun_name == "res", must satisfy 0 < alpha < 1/lambda_max).
+        verbose (bool): Show a progress bar and elapsed time (default: False).
 
     Returns:
         Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
@@ -561,7 +566,7 @@ def commgauss(A: csc_matrix,
         raise ValueError(f"alpha must be in (0, {1/theta:.6f}), got {alpha}")
 
     y_local[local_i] = 1
-    for j in range(n_sub):
+    for j in tqdm(range(n_sub), desc="Gauss communicability", disable=not verbose):
         if j == local_i:
             allcomm_local[j], iters_local[j] = gauss_exp(A_sub, y_local, theta, opts) if fun_name == "exp" else gauss_res(A_sub, y_local, theta, alpha, opts)
         else: 
@@ -595,7 +600,8 @@ def commgauss(A: csc_matrix,
 def stconvgauss(A: csc_matrix, 
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
-            opts: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
+            opts: Optional[Dict[str, Any]] = None,
+            verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
     """
     Computes starting convenience for all nodes in the network via Gauss quadrature and extracts the top K-nodes.
     Starting convenience represents total communicability from node i to the entire network: e_i' * f(A) * 1.
@@ -610,6 +616,7 @@ def stconvgauss(A: csc_matrix,
             - "gauss_max_iterations": Maximum Lanczos iterations per node (default: 200).
             - "gauss_largest_eigenvalue": Upper bound on lambda_max(A) (default: computed via eigsh).
             - "alpha": Resolvent parameter (required if fun_name == "res", must satisfy 0 < alpha < 1/lambda_max).
+        verbose (bool): Show a progress bar and elapsed time (default: False).
 
     Returns:
         Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
@@ -647,7 +654,7 @@ def stconvgauss(A: csc_matrix,
     np3 = n + 3
     nm1 = n - 1
 
-    for i in range(n):
+    for i in tqdm(range(n), desc="Gauss starting convenience", disable=not verbose):
         y[i] = 2  
         allstconv1, inf = gauss_exp(A, y/np.sqrt(np3), theta, opts) if fun_name == "exp" else gauss_res(A, y/np.sqrt(np3), theta, alpha, opts)
         iters[i] = inf
