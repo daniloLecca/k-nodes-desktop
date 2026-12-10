@@ -6,11 +6,24 @@ import warnings
 from tqdm import tqdm
 from .spectral_deflation import eigsh_batch as _eigsh_batch, SOLVER_ERRORS
 
+ConvergenceStatus = Literal["strong convergence", "weak convergence", "no convergence"]
+
+
+def _convergence_status(
+    candidates: np.ndarray, nnodes: int, stopped_by_tolerance: bool
+) -> ConvergenceStatus:
+    if len(candidates) <= nnodes:
+        return "strong convergence"
+    if stopped_by_tolerance:
+        return "weak convergence"
+    return "no convergence"
+
+
 def sgcenlr(A: csc_matrix, 
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
             opts: Optional[Dict[str, Any]] = None,
-            verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, int, list]:
+            verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, int, list, ConvergenceStatus]:
     """
     Identifies the top K-nodes of a complex network based on subgraph centrality via low-rank approximation.
     Computes eigenpairs incrementally in batches using PRIMME (IRBLEIGS equivalent), maintaining lower and upper bounds
@@ -29,23 +42,21 @@ def sgcenlr(A: csc_matrix,
         Dictionary of algorithm and PRIMME solver parameters:
         - 'lr_max_iterations' (int): Maximum iterations for the outer low-rank loop (default: 300).
         - 'lr_max_eigenvectors' (int): Maximum number of eigenvectors allowed in memory (default: 200).
-        - 'lr_approximation_tol' (float): Tolerance for lower-bound stagnation exit condition (default: 1e-1).
-        - 'lr_weak_convergence_tol' (float): Relative tolerance for detecting weak convergence (default: 0).
-        - 'lr_min_additional_nodes' (int): Minimum number of additional nodes retained under weak convergence (default: 5).
-        - 'lr_max_additional_nodes' (int): Maximum number of additional nodes retained under weak convergence (default: 100).
+        - 'lr_approximation_tol' (float): Tolerance for the low-rank stopping condition (default: 1e-1).
         - 'lr_shift' (bool): Whether to apply spectral shift mu = lambda_max for the exponential function (default: True).
         - 'alpha' (float): Resolvent attenuation factor (must be in (0, 1/lambda_max); default: 0.0).
         - 'lr_primme_batch_size' (int): Number of eigenpairs computed per PRIMME batch (default: 20).
-        - 'lr_primme_tol' (float): Residual tolerance for PRIMME eigensolver (default: 1e-5).
-        - 'lr_primme_max_iterations' (int): Maximum iterations for PRIMME solver (default: 5000).
-        - 'lr_return_S' (bool): Whether to record and return candidate bounds history (default: False).
+        - 'lr_primme_tol' (float): Residual tolerance for PRIMME eigensolver (default: 1e-6).
+        - 'lr_primme_max_iterations' (int): Maximum iterations for PRIMME solver (default: 1000).
+        - 'lr_return_S' (bool): Whether to record and return candidate bounds history (default: True).
     verbose : bool
         Show a progress bar and elapsed time (default: False).
 
     Returns:
     -------
     k_nodes : np.ndarray
-        Array containing the indices of the identified top K-nodes, ordered by descending score.
+        Indices of all remaining candidates, ordered by descending score. The true top-nnodes vertices
+        are included; under strong convergence, exactly nnodes candidates remain.
     ksgc : np.ndarray
         Array of approximated subgraph centrality scores corresponding to k_nodes.
     realN : int
@@ -53,6 +64,8 @@ def sgcenlr(A: csc_matrix,
     S_history : list
         History of candidate bounds recorded at each iteration. Each element is a tuple:
         (candidate_nodes, candidate_lower_bounds, candidate_upper_bounds, eigenvalue_used).
+    status : str
+        'strong convergence', 'weak convergence', or 'no convergence'.
     """
     if opts is None:
         opts = {}
@@ -61,9 +74,6 @@ def sgcenlr(A: csc_matrix,
     lr_max_iterations = opts.get('lr_max_iterations', 300) # max number of iterations
     lr_max_eigenvectors = opts.get('lr_max_eigenvectors', 200) # max size of eigenvectors database
     lr_approximation_tol = opts.get('lr_approximation_tol', 1e-1) # tolerance for exit condition (lower bound stagnation)
-    lr_weak_convergence_tol = opts.get('lr_weak_convergence_tol', 0) # tolerance for weak convergence
-    lr_min_additional_nodes = opts.get('lr_min_additional_nodes', 5) # min number of additional VIP nodes (weak convergence)
-    lr_max_additional_nodes = opts.get('lr_max_additional_nodes', 100) # max number of additional VIP nodes (weak convergence)
     lr_shift = opts.get('lr_shift', True) # spectrum shift, default: True
     alpha = opts.get('alpha', 0.0) # alpha for resolvent
     
@@ -75,6 +85,9 @@ def sgcenlr(A: csc_matrix,
 
     restype = 1  # restart type -> 1 = new eigenbatch, 2 = eigenvectors close to the smallest eigenvalue
     n = A.shape[0] # number of nodes of the network
+    if nnodes < 1:
+        raise ValueError(f"nnodes must be positive, got {nnodes}")
+    nnodes = min(nnodes, n)
     
     # compute the first batch (default batch_size = k = 20)
     evals, evecs = _eigsh_batch(A, k=min(k, n), which='LA', tol=tol, maxiter=lr_primme_max_iterations)
@@ -204,32 +217,18 @@ def sgcenlr(A: csc_matrix,
         progress.update(1)
     progress.close()
 
-    # check convergence
-    if flag:
-        # no convergence
-        warnings.warn("too few eigenvalues to compute K-nodes successfully.")
-        nk = len(lis)
-    else:
-        if len(lis) > nnodes: 
-            # weak convergence
-            # add additional nodes which have a lower bound very close to Lmax
-            ivec = np.where((Lmax - Ls[nnodes:]) < (lr_weak_convergence_tol * Lmax))[0]
-            incr = min(len(ivec), lr_max_additional_nodes)
-            incr = max(incr, lr_min_additional_nodes)
-        else:
-            # strong convergence
-            incr = 0 
+    status = _convergence_status(lis, nnodes, stopped_by_tolerance=not flag)
+    if status == "no convergence":
+        warnings.warn("too few eigenpairs to separate the K-nodes; all remaining candidates are returned.")
 
-        nk = nnodes + incr # number of K-nodes = number of K-nodes searched + incremental K-nodes  
-
-    k_nodes = indx[:nk] # extract K-nodes 
-    ksgc = Ls[:nk] # extract subgraph centrality of K-nodes
+    k_nodes = lis[np.argsort(L[lis])[::-1]]
+    ksgc = L[k_nodes]
 
     # shift back 
     if fun_name == 'exp' and np.isfinite(np.exp(mu)):
         ksgc = np.exp(mu) * ksgc
 
-    return k_nodes, ksgc, realN, S_history
+    return k_nodes, ksgc, realN, S_history, status
 
 
 
@@ -238,9 +237,10 @@ def commlr(A: csc_matrix,
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
             opts: Optional[Dict[str, Any]] = None,
-            verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, int, list]:
+            verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, int, list, ConvergenceStatus]:
     """
-    Identifies the top K-nodes most communicable with target node i via low-rank approximation.
+    Identifies candidate nodes most communicable with target node i via low-rank approximation.
+    The target node is excluded from the ranking.
     Extracts the connected component containing node i, computes eigenpairs incrementally using PRIMME,
     maintains Cauchy-Schwarz based lower and upper bounds for communicability F(j) = [f(A)]_{ij}, prunes non-candidate
     nodes, and maps the resulting indices back to the original network.
@@ -260,23 +260,20 @@ def commlr(A: csc_matrix,
         Dictionary of algorithm and PRIMME solver parameters:
         - 'lr_max_iterations' (int): Maximum iterations for the outer low-rank loop (default: 300).
         - 'lr_max_eigenvectors' (int): Maximum number of eigenvectors allowed in memory (default: 200).
-        - 'lr_approximation_tol' (float): Tolerance for lower-bound stagnation exit condition (default: 1e-3).
-        - 'lr_weak_convergence_tol' (float): Relative tolerance for detecting weak convergence (default: 1e-1).
-        - 'lr_min_additional_nodes' (int): Minimum additional nodes retained under weak convergence (default: 1).
-        - 'lr_max_additional_nodes' (int): Maximum additional nodes retained under weak convergence (default: 100).
+        - 'lr_approximation_tol' (float): Tolerance for the low-rank stopping condition (default: 0.0).
         - 'lr_shift' (bool): Whether to apply spectral shift mu = lambda_max for the exponential function (default: True).
         - 'alpha' (float): Resolvent attenuation factor (must be in (0, 1/lambda_max); default: 0.0).
         - 'lr_primme_batch_size' (int): Number of eigenpairs computed per PRIMME batch (default: 20).
-        - 'lr_primme_tol' (float): Residual tolerance for PRIMME eigensolver (default: 1e-5).
-        - 'lr_primme_max_iterations' (int): Maximum iterations for PRIMME solver (default: 5000).
-        - 'lr_return_S' (bool): Whether to record and return candidate bounds history (default: False).
+        - 'lr_primme_tol' (float): Residual tolerance for PRIMME eigensolver (default: 1e-6).
+        - 'lr_primme_max_iterations' (int): Maximum iterations for PRIMME solver (default: 1000).
+        - 'lr_return_S' (bool): Whether to record and return candidate bounds history (default: True).
     verbose : bool
         Show a progress bar and elapsed time (default: False).
 
     Returns:
     -------
     k_nodes : np.ndarray
-        Array containing the indices of the identified top K-nodes in the ORIGINAL network, ordered by descending communicability with node i.
+        Indices of all remaining candidates in the ORIGINAL network, ordered by descending communicability.
     kcomm : np.ndarray
         Array of approximated communicability scores corresponding to k_nodes.
     realN : int
@@ -284,6 +281,8 @@ def commlr(A: csc_matrix,
     S_history : list
         History of candidate bounds recorded at each iteration. Each element is a tuple:
         (candidate_nodes_original, candidate_lower_bounds, candidate_upper_bounds, eigenvalue_used).
+    status : str
+        'strong convergence', 'weak convergence', or 'no convergence'.
     """
 
     if i < 0 or i >= A.shape[0]:
@@ -301,9 +300,12 @@ def commlr(A: csc_matrix,
     A_sub = A[component_mask, :][:, component_mask]
     local_i = np.where(original_indices == i)[0][0]
     n_sub = A_sub.shape[0]
+    if nnodes < 1:
+        raise ValueError(f"nnodes must be positive, got {nnodes}")
+    nnodes = min(nnodes, n_sub - 1)
     
     if n_sub == 1:
-        return np.array([]), np.array([]), 0, []
+        return np.array([], dtype=int), np.array([]), 0, [], "strong convergence"
 
     if opts is None:
         opts = {}
@@ -312,9 +314,6 @@ def commlr(A: csc_matrix,
     lr_max_iterations = opts.get('lr_max_iterations', 300) 
     lr_max_eigenvectors = opts.get('lr_max_eigenvectors', 200) 
     lr_approximation_tol = opts.get('lr_approximation_tol', 0.0) 
-    lr_weak_convergence_tol = opts.get('lr_weak_convergence_tol', 1e-1) 
-    lr_min_additional_nodes = opts.get('lr_min_additional_nodes', 1) 
-    lr_max_additional_nodes = opts.get('lr_max_additional_nodes', 100) 
     lr_shift = opts.get('lr_shift', True) 
     alpha = opts.get('alpha', 0.0) 
     
@@ -358,7 +357,7 @@ def commlr(A: csc_matrix,
     realN = 0 
     flag = True 
     VA = None 
-    lis_local = np.array([])
+    lis_local = np.delete(np.arange(n_sub), local_i)
     
     progress = tqdm(total=min(lr_max_iterations, n_sub), desc="Low-rank communicability", disable=not verbose)
     while flag and (realN < min(lr_max_iterations, n_sub)):
@@ -423,6 +422,9 @@ def commlr(A: csc_matrix,
         G = f_lam * np.sqrt(np.maximum(0.0, 1 - u_tilde_k)) * np.sqrt(np.maximum(0.0, 1 - w_tilde_k)) # estimate of the upper bound with protection against small orthogonalization loss (in case deflation is applied)
         L = F - G
         U = F + G
+        F[local_i] = -np.inf
+        L[local_i] = -np.inf
+        U[local_i] = -np.inf
         
         indx = np.argsort(F)[::-1]
         Fs = F[indx]
@@ -440,21 +442,12 @@ def commlr(A: csc_matrix,
         progress.update(1)
     progress.close()
 
-    if flag:
-        nk = len(lis_local)
-    else:
-        if len(lis_local) > nnodes: 
-            ivec = np.where((Fmax - Fs[nnodes:]) < (lr_weak_convergence_tol * Fmax))[0]
-            incr = min(len(ivec), lr_max_additional_nodes)
-            incr = max(incr, lr_min_additional_nodes)
-        else:
-            incr = 0 
+    status = _convergence_status(lis_local, nnodes, stopped_by_tolerance=not flag)
+    if status == "no convergence":
+        warnings.warn("too few eigenpairs to separate the K-nodes; all remaining candidates are returned.")
 
-        nk = nnodes + incr   
-
-    # extracting local results (referring to the submatrix)
-    k_local = indx[:nk] 
-    kcomm = Fs[:nk] 
+    k_local = lis_local[np.argsort(F[lis_local])[::-1]]
+    kcomm = F[k_local]
 
     if fun_name == 'exp' and np.isfinite(np.exp(mu)):
         kcomm = np.exp(mu) * kcomm
@@ -467,14 +460,14 @@ def commlr(A: csc_matrix,
     ] if lr_return_S else []
     # ------------------------------------------------------
 
-    return k_original, kcomm, realN, S_history_original
+    return k_original, kcomm, realN, S_history_original, status
 
 
 def stconvlr(A: csc_matrix, 
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
             opts: Optional[Dict[str, Any]] = None,
-            verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, int, list]:
+            verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, int, list, ConvergenceStatus]:
     """
     Identifies the top K-nodes of a complex network based on starting convenience via low-rank approximation.
     Starting convenience measures the overall communicability of a node to all other nodes in the network:
@@ -495,23 +488,20 @@ def stconvlr(A: csc_matrix,
         Dictionary of algorithm and PRIMME solver parameters:
         - 'lr_max_iterations' (int): Maximum iterations for the outer low-rank loop (default: 300).
         - 'lr_max_eigenvectors' (int): Maximum number of eigenvectors allowed in memory (default: 200).
-        - 'lr_approximation_tol' (float): Tolerance for lower-bound stagnation exit condition (default: 0.0).
-        - 'lr_weak_convergence_tol' (float): Relative tolerance for detecting weak convergence (default: 1e-1).
-        - 'lr_min_additional_nodes' (int): Minimum additional nodes retained under weak convergence (default: 1).
-        - 'lr_max_additional_nodes' (int): Maximum additional nodes retained under weak convergence (default: 100).
+        - 'lr_approximation_tol' (float): Tolerance for the low-rank stopping condition (default: 0.0).
         - 'lr_shift' (bool): Whether to apply spectral shift mu = lambda_max for the exponential function (default: True).
         - 'alpha' (float): Resolvent attenuation factor (must be in (0, 1/lambda_max); default: 0.0).
         - 'lr_primme_batch_size' (int): Number of eigenpairs computed per PRIMME batch (default: 20).
-        - 'lr_primme_tol' (float): Residual tolerance for PRIMME eigensolver (default: 1e-5).
-        - 'lr_primme_max_iterations' (int): Maximum iterations for PRIMME solver (default: 5000).
-        - 'lr_return_S' (bool): Whether to record and return candidate bounds history (default: False).
+        - 'lr_primme_tol' (float): Residual tolerance for PRIMME eigensolver (default: 1e-6).
+        - 'lr_primme_max_iterations' (int): Maximum iterations for PRIMME solver (default: 1000).
+        - 'lr_return_S' (bool): Whether to record and return candidate bounds history (default: True).
     verbose : bool
         Show a progress bar and elapsed time (default: False).
 
     Returns:
     -------
     k_nodes : np.ndarray
-        Array containing the indices of the identified top K-nodes, ordered by descending starting convenience score.
+        Indices of all remaining candidates, ordered by descending starting convenience score.
     kstconv : np.ndarray
         Array of approximated starting convenience scores corresponding to k_nodes.
     realN : int
@@ -519,6 +509,8 @@ def stconvlr(A: csc_matrix,
     S_history : list
         History of candidate bounds recorded at each iteration. Each element is a tuple:
         (candidate_nodes, candidate_lower_bounds, candidate_upper_bounds, eigenvalue_used).
+    status : str
+        'strong convergence', 'weak convergence', or 'no convergence'.
     """
     
 
@@ -529,9 +521,6 @@ def stconvlr(A: csc_matrix,
     lr_max_iterations = opts.get('lr_max_iterations', 300) # max number of iterations
     lr_max_eigenvectors = opts.get('lr_max_eigenvectors', 200) # max size of eigenvectors database
     lr_approximation_tol = opts.get('lr_approximation_tol', 0.0) # tolerance for exit condition (lower bound stagnation)
-    lr_weak_convergence_tol = opts.get('lr_weak_convergence_tol', 1e-1) # tolerance for weak convergence
-    lr_min_additional_nodes = opts.get('lr_min_additional_nodes', 1) # min number of additional VIP nodes (weak convergence)
-    lr_max_additional_nodes = opts.get('lr_max_additional_nodes', 100) # max number of additional VIP nodes (weak convergence)
     lr_shift = opts.get('lr_shift', True) # spectrum shift, default: True
     alpha = opts.get('alpha', 0.0) # alpha for resolvent
     
@@ -543,6 +532,9 @@ def stconvlr(A: csc_matrix,
 
     restype = 1  # restart type -> 1 = new eigenbatch, 2 = eigenvectors close to the smallest eigenvalue
     n = A.shape[0] # number of nodes of the network
+    if nnodes < 1:
+        raise ValueError(f"nnodes must be positive, got {nnodes}")
+    nnodes = min(nnodes, n)
     
     # compute the first batch (default batch_size = k = 20)
     evals, evecs = _eigsh_batch(A, k=min(k, n), which='LA', tol=tol, maxiter=lr_primme_max_iterations)
@@ -677,31 +669,17 @@ def stconvlr(A: csc_matrix,
         progress.update(1)
     progress.close()
 
-    # check convergence
-    if flag:
-        # no convergence
-        warnings.warn("too few eigenvalues to compute K-nodes successfully.")
-        nk = len(lis)
-    else:
-        if len(lis) > nnodes: 
-            # weak convergence
-            # add additional nodes which have a lower bound very close to Lmax
-            ivec = np.where((Fmax - Fs[nnodes:]) < (lr_weak_convergence_tol * Fmax))[0]
-            incr = min(len(ivec), lr_max_additional_nodes)
-            incr = max(incr, lr_min_additional_nodes)
-        else:
-            # strong convergence
-            incr = 0 
+    status = _convergence_status(lis, nnodes, stopped_by_tolerance=not flag)
+    if status == "no convergence":
+        warnings.warn("too few eigenpairs to separate the K-nodes; all remaining candidates are returned.")
 
-        nk = nnodes + incr # number of K-nodes = number of K-nodes searched + incremental K-nodes  
-
-    k_nodes = indx[:nk] # extract K-nodes 
-    kstconv = Fs[:nk] # extract starting convenience of K-nodes
+    k_nodes = lis[np.argsort(L[lis])[::-1]]
+    kstconv = L[k_nodes]
 
     # shift back 
     if fun_name == 'exp' and np.isfinite(np.exp(mu)):
         kstconv = np.exp(mu) * kstconv
 
-    return k_nodes, kstconv, realN,  S_history
+    return k_nodes, kstconv, realN, S_history, status
 
 

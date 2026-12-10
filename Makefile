@@ -3,14 +3,14 @@ PYTHON ?= python
 VENV_PYTHON = backend/.venv/Scripts/python.exe
 VENV_PYTHON_BACKEND = .venv/Scripts/python.exe
 ELECTRON_PLATFORM = win
-CLEAN_BACKEND_DIST = "$(PYTHON)" -c "import shutil; shutil.rmtree('backend/dist', ignore_errors=True)"
-CLEAN_GENERATED = "$(PYTHON)" -c "import shutil; [shutil.rmtree(path, ignore_errors=True) for path in ('dist', 'backend/dist', 'backend/build', 'frontend/dist', 'frontend/dist_electron')]"
+CLEAN_BACKEND_DIST = $(PYTHON) -c "import shutil; shutil.rmtree('backend/dist', ignore_errors=True)"
+CLEAN_GENERATED = $(PYTHON) -c "import shutil; [shutil.rmtree(path, ignore_errors=True) for path in ('dist', 'backend/dist', 'backend/build', 'frontend/dist', 'frontend/dist_electron')]"
 else
 PYTHON ?= python3
 VENV_PYTHON = backend/.venv/bin/python
 VENV_PYTHON_BACKEND = .venv/bin/python
-CLEAN_BACKEND_DIST = "$(PYTHON)" -c "import shutil; shutil.rmtree('backend/dist', ignore_errors=True)"
-CLEAN_GENERATED = "$(PYTHON)" -c "import shutil; [shutil.rmtree(path, ignore_errors=True) for path in ('dist', 'backend/dist', 'backend/build', 'frontend/dist', 'frontend/dist_electron')]"
+CLEAN_BACKEND_DIST = $(PYTHON) -c "import shutil; shutil.rmtree('backend/dist', ignore_errors=True)"
+CLEAN_GENERATED = $(PYTHON) -c "import shutil; [shutil.rmtree(path, ignore_errors=True) for path in ('dist', 'backend/dist', 'backend/build', 'frontend/dist', 'frontend/dist_electron')]"
 ifeq ($(shell uname -s),Darwin)
 ELECTRON_PLATFORM = mac
 else
@@ -18,10 +18,11 @@ ELECTRON_PLATFORM = linux
 endif
 endif
 
-.PHONY: help setup test build-pypi publish-pypi build-zip build-backend build-desktop clean
+.PHONY: help install-linux-venv setup test build-pypi publish-pypi build-zip build-backend build-desktop clean
 
 help:
 	@echo "setup          Create the Python environment and install dependencies"
+	@echo "install-linux-venv  Install python3-venv on Debian/Ubuntu Linux"
 	@echo "test           Run the backend test suite"
 	@echo "build-pypi     Build and validate the knodes PyPI distributions"
 	@echo "publish-pypi   Build and upload knodes to PyPI"
@@ -29,6 +30,18 @@ help:
 	@echo "build-backend Build the FastAPI executable with PyInstaller"
 	@echo "build-desktop  Build the backend and native Electron installer"
 	@echo "clean          Remove generated build artifacts"
+
+install-linux-venv:
+ifeq ($(shell uname -s),Linux)
+	@if command -v apt-get >/dev/null 2>&1; then \
+		sudo apt-get update && sudo apt-get install -y python3-venv; \
+	else \
+		echo "This target requires apt-get; install Python venv support with your Linux package manager."; \
+		exit 1; \
+	fi
+else
+	@echo "install-linux-venv is only for Debian/Ubuntu Linux."; exit 1
+endif
 
 setup:
 	$(PYTHON) -m venv backend/.venv

@@ -103,11 +103,14 @@ if nothing gets displayed, you can install it at [Microsoft Visual C++ Redistrib
 
 ##### Step 2
 
-Open *K-NODES Setup 1.0.0.exe*. If a Microsoft security windows opens up, click *More info > Run anyway*.
+Open *K-NODES.Setup.1.0.0.exe*. If a Microsoft security window opens, click *More info > Run anyway*.
 
 ---
 
 #### MacOS
+
+The currently published macOS installer targets Apple Silicon (`arm64`); an
+Intel (`x64`) installer is not available in the current release.
 
 1. Open *K-NODES-1.0.0-arm64.dmg*
 2. Move *K-NODES* to the Applications folder.
@@ -240,10 +243,11 @@ containing this README and the Makefile). If this is your first build and
 make build-zip
 ```
 
-The archive is written to `dist/knodes-package.zip`. To use it, keep the
-terminal at the repository root and extract it into a separate folder. Then
-change into that extracted folder before creating the virtual environment or
-installing dependencies:
+The archive is written to `dist/knodes-package.zip`. To use it, extract it
+into a separate folder, then create a virtual environment and install
+dependencies from inside the extracted folder.
+
+**macOS and Linux**
 
 ```bash
 mkdir -p ../knodes-project
@@ -254,19 +258,31 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Create your Python script in `../knodes-project`, alongside the extracted
-`knodes/` folder, and run it with the virtual environment active. For example:
+**Windows — PowerShell**
+
+```powershell
+Expand-Archive -Path .\dist\knodes-package.zip -DestinationPath ..\knodes-project
+Set-Location ..\knodes-project
+py -3.10 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+If PowerShell blocks activation, run
+`.\.venv\Scripts\python.exe -m pip install -r requirements.txt` instead. If
+the ZIP is saved elsewhere, replace `.\dist\knodes-package.zip` with its path.
+
+Create your Python script in the extracted `knodes-project` folder, alongside
+the `knodes/` folder, and run it with the virtual environment active. For
+example:
 
 ```python
 from knodes import gauss, lowrank, hybrid, centralities_nx
 ```
 
 >[!NOTE]
-If you downloaded the ZIP from GitHub Releases instead, start in the folder
-where that ZIP is saved and use its path in the `unzip` command. Run the
-environment and installation commands after changing into the extraction
-folder. On Windows PowerShell, use `Expand-Archive` to extract the ZIP and
-activate the environment with `.\.venv\Scripts\Activate.ps1`.
+The commands above use Python 3.10. If another supported Python version is
+installed, use its interpreter when creating the virtual environment.
 
 ---
 
@@ -334,6 +350,10 @@ sudo apt update
 sudo apt install -y git make python3 python3-venv python3-dev \
   build-essential gfortran libblas-dev liblapack-dev libfuse2
 ```
+
+If Python's `venv` module is missing on Debian/Ubuntu, the Makefile also
+provides `make install-linux-venv` to install `python3-venv`. Run it before
+`make setup`; it uses `sudo` and `apt-get`.
 
 On Windows, install Git for Windows (which provides Git Bash) and GNU Make.
 For example, from PowerShell:
@@ -486,30 +506,26 @@ Results diagnostics comprehend a *snapshot* of the adjacency matrix sparsity pat
 
 ## Library demos
 
-In order to explain how to interact with the different functionalities of K-NODES library, some demo files are provided.
+Download `demos.zip` from the [latest GitHub Release](https://github.com/danilolecca/k-nodes-desktop/releases/latest) and extract it. From the extracted folder, create a virtual environment and install its dependencies:
 
-Check the latest release on [Github Releases](https://github.com/daniloLecca/k-nodes-desktop/releases) and download the `demos.zip` compressed directory. The archive contains:
-
-* 3 demo files, namely `demo_a.py`, `demo_b.py`, `demo_c.py`
-* An already configured virtual environment, no additional setup is needed
-* `graphs/` directory which includes 3 real-world graph files.
-
-To run the code, open the terminal from the root (`demos/`) and execute:
+**macOS / Linux**
 
 ```bash
-.venv/bin/python demo_file_name.py
-```
-
-Otherwise, you can run:
-
-```bash
+python3 -m venv .venv
 source .venv/bin/activate
-python demo_file_name.py
+python -m pip install -r requirements.txt
 ```
 
-where `demo_file_name.py` must be either `demo_a.py`, `demo_b.py`, `demo_c.py`.
+**Windows — PowerShell**
 
-For further information you can refer to the README.md file inside the `demos/` directory.
+```powershell
+py -3.10 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+For running the demos and their descriptions, follow the `README.md` included
+in the extracted ZIP.
 
 ## Tutorial and verification
 

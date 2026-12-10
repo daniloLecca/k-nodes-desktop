@@ -568,24 +568,22 @@ def commgauss(A: csc_matrix,
     y_local[local_i] = 1
     for j in tqdm(range(n_sub), desc="Gauss communicability", disable=not verbose):
         if j == local_i:
-            allcomm_local[j], iters_local[j] = gauss_exp(A_sub, y_local, theta, opts) if fun_name == "exp" else gauss_res(A_sub, y_local, theta, alpha, opts)
-        else: 
-            y_local[j] = 1
-            allcomm1, iters1 = gauss_exp(A_sub, y_local/np.sqrt(2), theta, opts) if fun_name == "exp" else gauss_res(A_sub, y_local/np.sqrt(2), theta, alpha, opts)
-            iters_local[j] = iters1
-            y_local[j] = -1
-            allcomm2, iters2 = gauss_exp(A_sub, y_local/np.sqrt(2), theta, opts) if fun_name == "exp" else gauss_res(A_sub, y_local/np.sqrt(2), theta, alpha, opts)
-            iters_local[j] += iters2
-            allcomm_local[j] = 0.5 * (allcomm1 - allcomm2)
-            y_local[j] = 0
+            continue
+        y_local[j] = 1
+        allcomm1, iters1 = gauss_exp(A_sub, y_local/np.sqrt(2), theta, opts) if fun_name == "exp" else gauss_res(A_sub, y_local/np.sqrt(2), theta, alpha, opts)
+        iters_local[j] = iters1
+        y_local[j] = -1
+        allcomm2, iters2 = gauss_exp(A_sub, y_local/np.sqrt(2), theta, opts) if fun_name == "exp" else gauss_res(A_sub, y_local/np.sqrt(2), theta, alpha, opts)
+        iters_local[j] += iters2
+        allcomm_local[j] = 0.5 * (allcomm1 - allcomm2)
+        y_local[j] = 0
         info += 1 if iters_local[j] >= gauss_max_iterations else 0
         
     
-    indx_local = np.argsort(allcomm_local)[::-1]
-    allcomm_sorted = allcomm_local[indx_local]
-
+    other_indices = np.delete(np.arange(n_sub), local_i)
+    indx_local = other_indices[np.argsort(allcomm_local[other_indices])[::-1]]
     k_local_indices = indx_local[:nnodes]
-    k_comm = allcomm_sorted[:nnodes]
+    k_comm = allcomm_local[k_local_indices]
 
     # mapping to original matrix
     k_nodes = original_indices[k_local_indices]

@@ -48,22 +48,18 @@
 
     const showLegacyDetails = computed(() => isLegacyComputation())
 
-    // infer convergence 
-        if (showLegacyDetails.value && computationStore.computationData.compMethod === 'lr') {
-        if (kNodes.value.length === computationStore.computationData.numNodes) {
-            lowRankConvergence.value = "Strong convergence"
-        } else if (kNodes.value.length > computationStore.computationData.numNodes + 100) {
+    // convergence status computed by the backend (low-rank and hybrid methods)
+    if (showLegacyDetails.value && ['lr', 'hyb'].includes(computationStore.computationData.compMethod)) {
+        const status = computationStore.computationResult.convergence_lowrank
+        const isLR = computationStore.computationData.compMethod === 'lr'
+        const candidates = isLR ? kNodes.value : kLowrank.value
+        const sought = isLR ? computationStore.computationData.numNodes : computationStore.computationData.numNodesLR
+        if (status === 'no convergence') {
             lowRankConvergence.value = "No convergence"
-        } else {
+            additionalNodes.value = candidates.length - sought
+        } else if (status === 'weak convergence') {
             lowRankConvergence.value = "Weak convergence"
-            additionalNodes.value = kNodes.value.length - computationStore.computationData.numNodes
-        }
-        } else if (showLegacyDetails.value) {
-        if (computationStore.computationResult.convergence_lowrank === 'no convergence') {
-            lowRankConvergence.value = "No convergence"
-        } else if (computationStore.computationResult.convergence_lowrank === 'weak convergence') {
-            lowRankConvergence.value = "Weak convergence"
-            additionalNodes.value = kLowrank.value.length - computationStore.computationData.numNodesLR
+            additionalNodes.value = candidates.length - sought
         } else {
             lowRankConvergence.value = "Strong convergence"
         }
@@ -112,8 +108,8 @@
             "Centrality measure": d.cenIndex === 'comm' ? 'Communicability' : (d.cenIndex === 'sgcen' ? 'Subgraph centrality' : 'Starting convenience'), 
             "Matrix function": d.matFun === 'exponent' ? 'Exponential' : 'Resolvent', 
             'Spectrum shift': d.shift ? 'True' : 'False', 
-            'Number of nodes seeked': d.numNodes,
-            'Number of nodes seeked via low rank approximation': d.numNodesLR, 
+            'Number of nodes sought': d.numNodes,
+            'Number of nodes sought via low rank approximation': d.numNodesLR, 
             'Max number of iterations for low rank approximation': d.numIterLR, 
             'Tolerance for low rank approximation': d.LRTol, 
             'Tolerance for Gauss quadrature': d.gaussTol, 
@@ -500,7 +496,7 @@
             :title="'Used eigenvalues'"
             :description="'Only the eigenvalues used in the computation are shown. For each iteration \
             an eigenvalue is used (x-axis) and corresponding value is plotted in the y-axis. \
-            \nHover on the plot to display more detailed informations. \n\n\n\nClick to zoom the entire section'"
+            \nHover on the plot to display more detailed information. \n\n\n\nClick to zoom the entire section'"
             :viz="'eigenvalues'"
             :interaction-scale="zoomedSection === 'eigenvalues' ? 2 : 1"
             @click="toggleSectionZoom('eigenvalues')"

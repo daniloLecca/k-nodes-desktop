@@ -1,15 +1,29 @@
 import importlib
+from functools import lru_cache
 from io import BytesIO
 import sys
 from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+import pytest
+import scipy
 from scipy.io import loadmat, savemat
 from scipy.linalg import expm
-from scipy.sparse import csc_matrix
+from scipy.sparse import csc_matrix, issparse
+from scipy.sparse.csgraph import connected_components
 
 from knodes import centralities_nx, gauss, hybrid, io, lowrank, spectral_deflation
+
+
+MAT_FILES = [
+    "adjacency_22july06.mat",
+    "adjacency_cond-mat-2005.mat",
+    "adjacency_facebook.mat",
+    "adjacency_karate.mat",
+    "adjacency_power.mat",
+    "adjacency_yeast.mat",
+]
 
 
 def load_karate_adjacency() -> csc_matrix:
@@ -17,6 +31,18 @@ def load_karate_adjacency() -> csc_matrix:
     mat_data = loadmat(graph_path)
     adjacency = next(value for key, value in mat_data.items() if not key.startswith("__"))
     return csc_matrix(adjacency)
+
+
+def load_adjacency(file_name: str) -> csc_matrix:
+    graph_path = Path(__file__).parent / "graphs" / file_name
+    mat_data = scipy.io.loadmat(graph_path)
+    adjacency = next(value for key, value in mat_data.items() if not key.startswith("__"))
+    return adjacency.tocsc()
+
+
+def test_all_mat_graphs_contain_sparse_adjacency_matrices():
+    for file_name in MAT_FILES:
+        assert issparse(load_adjacency(file_name))
 
 
 def test_extract_complex_network_from_files_reads_mat_json_and_gexf():
@@ -42,6 +68,184 @@ def test_extract_complex_network_from_files_reads_mat_json_and_gexf():
     )
     gexf_network = io.extract_complex_network_from_files(gexf_file, ".gexf")
     np.testing.assert_array_equal(gexf_network.toarray(), [[0, 1], [1, 0]])
+
+
+K = 5
+SMALL_NETS = ["adjacency_karate.mat", "adjacency_yeast.mat"]
+MEASURES = ["sgcen", "comm", "stconv"]
+FUNCS = ["exp", "res"]
+LOWRANK = {"sgcen": lowrank.sgcenlr, "comm": lowrank.commlr, "stconv": lowrank.stconvlr}
+GAUSS = {"sgcen": gauss.sgcengauss, "comm": gauss.commgauss, "stconv": gauss.stconvgauss}
+HYBRID = {"sgcen": hybrid.sgcenhyb, "comm": hybrid.commhyb, "stconv": hybrid.stconvhyb}
+
+
+def simple_graph(file_name: str) -> csc_matrix:
+    adjacency = load_adjacency(file_name).astype(float)
+    adjacency.setdiag(0)
+    adjacency.eliminate_zeros()
+    adjacency.data[:] = 1.0
+    return adjacency.tocsc()
+
+
+@lru_cache(maxsize=None)
+def dense_reference(file_name: str, fun: str):
+    adjacency = simple_graph(file_name)
+    dense_adjacency = adjacency.toarray()
+    largest_eigenvalue = np.linalg.eigvalsh(dense_adjacency)[-1]
+    alpha = 0.85 / largest_eigenvalue
+    matrix_function = (
+        expm(dense_adjacency)
+        if fun == "exp"
+        else np.linalg.inv(np.eye(adjacency.shape[0]) - alpha * dense_adjacency)
+    )
+    target = int(np.argmax(np.asarray(adjacency.sum(axis=0)).ravel()))
+    _, labels = connected_components(adjacency, directed=False)
+    exact_scores = {
+        "sgcen": np.diag(matrix_function).copy(),
+        "stconv": matrix_function.sum(axis=1),
+        "comm": np.where(labels == labels[target], matrix_function[target], -np.inf),
+    }
+    exact_scores["comm"][target] = -np.inf
+    return adjacency, alpha, target, exact_scores
+
+
+def call_algorithm(function, measure, adjacency, target, fun, k, options):
+    args = (adjacency, target) if measure == "comm" else (adjacency,)
+    return function(*args, fun, k, options)
+
+
+def top_scores(scores, k):
+    return np.sort(scores)[::-1][:k]
+
+
+@pytest.mark.parametrize("file_name", SMALL_NETS)
+@pytest.mark.parametrize("fun", FUNCS)
+@pytest.mark.parametrize("measure", MEASURES)
+@pytest.mark.parametrize("tol", [1e-1, 1e-3])
+def test_lowrank_candidates_contain_true_top_k(file_name, fun, measure, tol):
+    adjacency, alpha, target, exact = dense_reference(file_name, fun)
+    nodes, _, _, _, status = call_algorithm(
+        LOWRANK[measure],
+        measure,
+        adjacency,
+        target,
+        fun,
+        K,
+        {"alpha": alpha, "lr_approximation_tol": tol},
+    )
+
+    assert status in ("strong convergence", "weak convergence", "no convergence")
+    assert len(nodes) >= K
+    np.testing.assert_allclose(
+        top_scores(exact[measure][nodes], K),
+        top_scores(exact[measure], K),
+        rtol=1e-8,
+    )
+    if status == "strong convergence":
+        assert len(nodes) == K
+
+
+@pytest.mark.parametrize("file_name", SMALL_NETS)
+@pytest.mark.parametrize("fun", FUNCS)
+@pytest.mark.parametrize("measure", MEASURES)
+@pytest.mark.parametrize("method", ["gauss", "hybrid"])
+def test_gauss_and_hybrid_top_k_scores_match_dense_reference(file_name, fun, measure, method):
+    adjacency, alpha, target, exact = dense_reference(file_name, fun)
+    function = GAUSS[measure] if method == "gauss" else HYBRID[measure]
+    nodes, scores = call_algorithm(
+        function,
+        measure,
+        adjacency,
+        target,
+        fun,
+        K,
+        {"alpha": alpha, "gauss_tol": 1e-8},
+    )[:2]
+
+    assert len(nodes) == K
+    np.testing.assert_allclose(exact[measure][nodes], top_scores(exact[measure], K), rtol=1e-6)
+    np.testing.assert_allclose(scores, exact[measure][nodes], rtol=1e-6)
+
+
+@pytest.mark.parametrize("measure", MEASURES)
+def test_hybrid_full_vectors_are_aligned_with_vertex_indices(measure):
+    adjacency, _, target, exact = dense_reference("adjacency_yeast.mat", "exp")
+    result = call_algorithm(
+        HYBRID[measure],
+        measure,
+        adjacency,
+        target,
+        "exp",
+        K,
+        {"gauss_tol": 1e-10, "gauss_max_iterations": adjacency.shape[0], "lr_approximation_tol": 1e-1},
+    )
+    all_scores, candidates = np.asarray(result[4]), np.asarray(result[5])
+
+    assert all_scores.shape == (adjacency.shape[0],)
+    np.testing.assert_allclose(
+        all_scores[candidates], exact[measure][candidates], rtol=1e-6, atol=3e-8
+    )
+
+
+def test_hybrid_defaults_lr_nnodes_to_requested_count():
+    adjacency, _, _, exact = dense_reference("adjacency_karate.mat", "exp")
+    nodes = hybrid.sgcenhyb(adjacency, "exp", 3)[0]
+    np.testing.assert_allclose(exact["sgcen"][nodes], top_scores(exact["sgcen"], 3), rtol=1e-3)
+
+
+@pytest.mark.parametrize("measure", ["sgcen", "stconv"])
+def test_lowrank_caps_requested_nodes_at_network_size(measure):
+    adjacency, _, _, _ = dense_reference("adjacency_karate.mat", "exp")
+    nodes = call_algorithm(
+        LOWRANK[measure], measure, adjacency, None, "exp", 100, {}
+    )[0]
+    assert sorted(nodes.tolist()) == list(range(adjacency.shape[0]))
+
+
+def test_lowrank_communicability_candidates_stay_in_target_component():
+    adjacency = simple_graph("adjacency_yeast.mat")
+    _, labels = connected_components(adjacency, directed=False)
+    sizes = np.bincount(labels)
+    component = int(np.flatnonzero((sizes >= 3) & (sizes <= 10))[0])
+    target = int(np.flatnonzero(labels == component)[0])
+    candidates = lowrank.commlr(adjacency, target, "exp", 2, {})[0]
+    assert set(candidates.tolist()) <= set(np.flatnonzero(labels == component).tolist())
+
+
+def test_power_grid_hybrid_reference_values():
+    adjacency = simple_graph("adjacency_power.mat")
+    nodes, scores = hybrid.sgcenhyb(adjacency, "exp", 1)[:2]
+    assert nodes[0] == 4345
+    assert scores[0] == pytest.approx(186.683597, rel=1e-3)
+
+    nodes, scores = hybrid.stconvhyb(adjacency, "exp", 1)[:2]
+    assert nodes[0] == 4345
+    assert scores[0] == pytest.approx(3392.603231, rel=1e-3)
+
+
+@pytest.mark.parametrize("method", ["lowrank", "gauss", "hybrid"])
+@pytest.mark.parametrize("fun", FUNCS)
+def test_communicability_excludes_target(method, fun):
+    adjacency, alpha, target, _ = dense_reference("adjacency_karate.mat", fun)
+    function = {
+        "lowrank": lowrank.commlr,
+        "gauss": gauss.commgauss,
+        "hybrid": hybrid.commhyb,
+    }[method]
+    nodes = np.asarray(
+        call_algorithm(function, "comm", adjacency, target, fun, 10, {"alpha": alpha})[0]
+    )
+    assert target not in nodes.tolist()
+
+
+def test_communicability_over_request_returns_component_without_target():
+    adjacency, _, target, _ = dense_reference("adjacency_karate.mat", "exp")
+    node_count = adjacency.shape[0]
+    for function in (lowrank.commlr, gauss.commgauss, hybrid.commhyb):
+        nodes = np.asarray(
+            call_algorithm(function, "comm", adjacency, target, "exp", node_count + 5, {})[0]
+        )
+        assert sorted(nodes.tolist()) == sorted(set(range(node_count)) - {target})
 
 
 def test_approximate_subgraph_centralities_match_exact_karate_top_k():
@@ -76,7 +280,7 @@ def test_approximate_subgraph_centralities_match_exact_karate_top_k():
         "lr_primme_tol": 1e-10,
         "lr_primme_max_iterations": 5000,
     }
-    lowrank_nodes, lowrank_scores, _, _ = lowrank.sgcenlr(
+    lowrank_nodes, lowrank_scores, _, _, _ = lowrank.sgcenlr(
         adjacency, "exp", top_k, opts=lowrank_options
     )
     assert lowrank_nodes.size >= top_k

@@ -49,6 +49,11 @@ python3 -m venv .venv
 source .venv/bin/activate
 ```
 
+On Debian/Ubuntu, if creating the environment fails because the `venv` module
+is missing, install it with `sudo apt-get install python3-venv`. If you use a
+versioned interpreter, install the matching package (for example,
+`python3.10-venv`).
+
 When activation succeeds, your shell prompt usually shows `(.venv)`. Upgrade
 pip and install K-NODES while the environment is active:
 
@@ -231,7 +236,7 @@ top_nodes, scores, *_ = gauss.commgauss(
     adjacency, i=0, fun_name="exp", nnodes=5
 )
 
-approx_nodes, approx_scores, eigenpairs_used, history = lowrank.sgcenlr(
+approx_nodes, approx_scores, eigenpairs_used, history, status = lowrank.sgcenlr(
     adjacency, fun_name="exp", nnodes=5
 )
 
@@ -243,12 +248,13 @@ hybrid_nodes, hybrid_scores, *diagnostics = hybrid.sgcenhyb(
 )
 ```
 
-For hybrid methods, `opts["lr_nnodes"]` is required. It controls the number
-of candidates sought by the low-rank stage and should generally be greater
-than or equal to `nnodes`. The returned tuple starts with the selected vertex
-indices and scores; subsequent values contain convergence and diagnostic
-information. Low-rank methods return the selected indices, estimated scores,
-the number of eigenpairs used, and candidate-bound history.
+For hybrid methods, `opts["lr_nnodes"]` is optional and defaults to `nnodes`;
+values below `nnodes` are raised to `nnodes`. The low-rank stage returns every
+remaining candidate, along with a convergence status (`"strong convergence"`,
+`"weak convergence"`, or `"no convergence"`). Hybrid methods refine those
+candidates with Gauss quadrature and return full-length score vectors indexed
+by vertex, plus convergence and diagnostic information. All nine matrix-function
+algorithms continue to accept `verbose=True` for progress bars.
 
 ### Options
 
