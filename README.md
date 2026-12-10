@@ -37,27 +37,52 @@ code may cause; see the file License.md for details.
 
 ## Table of contents
 
-* [Getting started](#getting-started)
-  * [Web version](#web-version)
-  * [Desktop](#desktop-version)
-    * [Windows](#windows)
-    * [MacOS](#macos)
-    * [Linux](#linux)
-* [Description](#description)
-* [Usage](#usage)
+- [K-NODES](#k-nodes)
+  - [DESCRIPTION](#description)
+  - [DISCLAIMER](#disclaimer)
+  - [Table of contents](#table-of-contents)
+  - [Getting started](#getting-started)
+    - [Web version](#web-version)
+    - [Desktop version](#desktop-version)
+      - [Windows](#windows)
+        - [Step 1](#step-1)
+        - [Step 2](#step-2)
+      - [MacOS](#macos)
+        - [Method 1: Remove the Quarantine Flag](#method-1-remove-the-quarantine-flag)
+        - [Method 2: System Settings Override](#method-2-system-settings-override)
+      - [Linux](#linux)
+        - [Step 1: Make the AppImage executable](#step-1-make-the-appimage-executable)
+        - [Step 2: Ensure Fuse2 is installed](#step-2-ensure-fuse2-is-installed)
+        - [Step 3: Run the application](#step-3-run-the-application)
+    - [Python library (`pip`)](#python-library-pip)
+    - [Standalone package ZIP](#standalone-package-zip)
+    - [Build from source](#build-from-source)
+      - [1. Install the prerequisites](#1-install-the-prerequisites)
+      - [2. Get the source code](#2-get-the-source-code)
+      - [3. Install project dependencies](#3-install-project-dependencies)
+      - [4. Test and build the desktop application](#4-test-and-build-the-desktop-application)
+  - [Description](#description-1)
+  - [Usage](#usage)
+    - [Network input and synthetic graph generation](#network-input-and-synthetic-graph-generation)
+    - [Visualization and interaction](#visualization-and-interaction)
+    - [Centrality computation](#centrality-computation)
+    - [Results diagnostics and exportation](#results-diagnostics-and-exportation)
+  - [Library demos](#library-demos)
+  - [Tutorial and verification](#tutorial-and-verification)
+  - [Reproducing the numerical experiments](#reproducing-the-numerical-experiments)
+    - [A. Arctic network: hybrid method versus Gauss quadrature](#a-arctic-network-hybrid-method-versus-gauss-quadrature)
+    - [B. Performance comparison with SoftNet](#b-performance-comparison-with-softnet)
 
 ## Getting started
 
 ### Web version
 
 K-NODES is available online with the same functionalities of the desktop version.
-You can visit K-NODES at [knodes.unica.it](https://knodes.unica.it).
+You can visit K-NODES at [unica.it](https://unica.it).
 
 ### Desktop version
 
 Click on [Releases](https://github.com/daniloLecca/k-nodes-desktop/releases) and download the latest version suited for your device.
-
-***
 
 #### Windows
 
@@ -76,11 +101,14 @@ if nothing gets displayed, you can install it at [Microsoft Visual C++ Redistrib
 
 ##### Step 2
 
-Open *K-NODES Setup 1.0.0.exe*. If a Microsoft security windows opens up, click *More info > Run anyway*.
+Open *K-NODES.Setup.1.0.0.exe*. If a Microsoft security window opens, click *More info > Run anyway*.
 
-***
+---
 
 #### MacOS
+
+The currently published macOS installer targets Apple Silicon (`arm64`); an
+Intel (`x64`) installer is not available in the current release.
 
 1. Open *K-NODES-1.0.0-arm64.dmg*
 2. Move *K-NODES* to the Applications folder.
@@ -117,7 +145,7 @@ sudo xattr -cr /Applications/K-NODES.app
 5. You will see a notice: "K-NODES was blocked from use because it is not from an identified developer."
 6. Click Open Anyway next to the notice and confirm with your admin password or Touch ID.
 
-***
+---
 
 #### Linux
 
@@ -182,13 +210,222 @@ If the application fails to start due to Chromium/Electron sandbox issues (e.g. 
 ./K-NODES-1.0.0.AppImage --no-sandbox
 ```
 
+---
+
+### Python library (`pip`)
+
+Install the calculation package from PyPI:
+
+```bash
+pip install knodes
+```
+
+The package provides the calculation modules independently of the FastAPI
+application, for example:
+
+```python
+from knodes import gauss, lowrank, hybrid, centralities_nx, io
+```
+
+Further information is provided on [PyPI](https://pypi.org/project/knodes/), the Python Software Package Index.
+
+---
+
+### Standalone package ZIP
+
+To create the ZIP, open a terminal at the repository root (the folder
+containing this README and the Makefile). If this is your first build and
+`backend/.venv` does not exist, run `make setup` first. Then run:
+
+```bash
+make build-zip
+```
+
+The archive is written to `dist/knodes-package.zip`. To use it, extract it
+into a separate folder, then create a virtual environment and install
+dependencies from inside the extracted folder.
+
+**macOS and Linux**
+
+```bash
+mkdir -p ../knodes-project
+unzip dist/knodes-package.zip -d ../knodes-project
+cd ../knodes-project
+python3.10 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+**Windows — PowerShell**
+
+```powershell
+Expand-Archive -Path .\dist\knodes-package.zip -DestinationPath ..\knodes-project
+Set-Location ..\knodes-project
+py -3.10 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+If PowerShell blocks activation, run
+`.\.venv\Scripts\python.exe -m pip install -r requirements.txt` instead. If
+the ZIP is saved elsewhere, replace `.\dist\knodes-package.zip` with its path.
+
+Create your Python script in the extracted `knodes-project` folder, alongside
+the `knodes/` folder, and run it with the virtual environment active. For
+example:
+
+```python
+from knodes import gauss, lowrank, hybrid, centralities_nx
+```
+
+>[!NOTE]
+The commands above use Python 3.10. If another supported Python version is
+installed, use its interpreter when creating the virtual environment.
+
+---
+
+### Build from source
+
+This procedure builds the desktop application for the operating system on
+which you run it. The Python backend performs the network calculations; Node.js
+and npm build the Vue/Electron desktop interface; `make` runs the project
+setup, test, and build commands.
+
+#### 1. Install the prerequisites
+
+- **Git** downloads the source code.
+- **Python 3.10** is recommended (the package declares Python 3.9 or newer;
+  Python 3.10–3.12 are the recommended versions). It runs the backend and
+  creates the isolated Python environment used by the build.
+- **Node.js 20** is recommended. Its installer includes **npm**, which
+  installs the frontend packages and runs the Electron build.
+- **GNU Make** runs the commands shown below.
+
+Install [Git](https://git-scm.com/downloads), [Python
+3.10](https://www.python.org/downloads/), and [Node.js
+20](https://nodejs.org/en/download) using the official installers or package
+manager for your operating system. Python 3.10 is the version used by the
+project's cross-platform build workflow. On Windows, enable the option to
+add Python to `PATH` when installing it. Open a new terminal after
+installation, then check that the commands are available:
+
+```bash
+git --version
+node --version
+npm --version
+make --version
+```
+
+Check the Python 3.10 interpreter that you will use for setup:
+
+```bash
+# macOS or Linux
+python3.10 --version
+
+# Windows PowerShell or Git Bash
+py -3.10 --version
+```
+
+On macOS, install Apple's command-line developer tools to get `make` and the
+compiler tools used by native Python dependencies:
+
+```bash
+xcode-select --install
+```
+
+On macOS, you can install the recommended Python and Node.js with Homebrew:
+
+```bash
+brew install python@3.10 node
+```
+
+On Debian or Ubuntu, install Python's virtual-environment support, Make, and
+the native libraries/compiler required to build scientific dependencies such
+as PRIMME. `libfuse2` is needed for the Linux AppImage:
+
+```bash
+sudo apt update
+sudo apt install -y git make python3 python3-venv python3-dev \
+  build-essential gfortran libblas-dev liblapack-dev libfuse2
+```
+
+If Python's `venv` module is missing on Debian/Ubuntu, the Makefile also
+provides `make install-linux-venv` to install `python3-venv`. Run it before
+`make setup`; it uses `sudo` and `apt-get`.
+
+On Windows, install Git for Windows (which provides Git Bash) and GNU Make.
+For example, from PowerShell:
+
+```powershell
+winget install --id Git.Git -e
+winget install --id GnuWin32.Make -e
+```
+
+Close and reopen the terminal after installation. Run the build commands from
+Git Bash or another terminal where `git`, `python`, `node`, `npm`, and `make`
+are available. If Windows cannot find `make`, add the GnuWin32 Make `bin`
+directory to `PATH` or use a package manager that installs Make on `PATH`.
+
+#### 2. Get the source code
+
+Clone the repository and change into its root directory (the directory
+containing this README and the Makefile):
+
+```bash
+git clone https://github.com/danilolecca/k-nodes-desktop.git
+cd k-nodes-desktop
+```
+
+If you already have the source code, open a terminal in the repository root
+instead. The commands below must be run from this directory.
+
+#### 3. Install project dependencies
+
+Use the Python 3.10 executable explicitly when running setup so the virtual
+environment uses the same version as the cross-platform build workflow. For
+another Python version, use a supported interpreter (Python 3.9 or newer;
+3.10–3.12 recommended) and replace `python3.10` or `py -3.10` with its
+command.
+
+```bash
+# macOS or Linux
+make setup PYTHON=python3.10
+
+# Windows, from Git Bash with the Python launcher installed
+make setup PYTHON="py -3.10"
+```
+
+This creates `backend/.venv`, installs the Python backend and build/test
+dependencies into that environment, and runs `npm install` in `frontend/`.
+The first setup requires an internet connection and can take several minutes.
+You do not need to activate the virtual environment manually; the Makefile
+uses its Python executable directly.
+
+#### 4. Test and build the desktop application
+
+Run the backend tests, then build the application:
+
+```bash
+make test
+make build-desktop
+```
+
+`make build-desktop` first packages the Python backend with PyInstaller, then
+builds the frontend and bundles both parts into a desktop installer. The
+installer is written to `frontend/release/`: Windows produces an NSIS `.exe`,
+macOS a `.dmg`, and Linux an `.AppImage`. Build one platform at a time on that
+platform; GitHub Actions is used to build for all three operating systems.
+
+To change calculation code before building, edit the modules in
+`backend/knodes/`, then rerun `make test` and `make build-desktop`.
+
 ## Description
 
 K-NODES proposes itself as a fast, reliable and accurate alternative for network analysis providing a wide range of options for graph visualization, centrality measures computation and data interpretation.
 
 What differentiates K-NODES from the other tools is its unique architecture. An entirely *Python-driven* stack, with the aid of NumPy, SciPy, Networkx and FastAPI, establishes an excellent solution for performing accurate scientific calculations.
 
-The entire GUI is built on top of Vue.js and employs specific tools and libraries in order to provide great performance and high usability. For example, leveraging [Sigma.js v2](https://www.sigmajs.org/) for network visualization ensures a smooth user experience, capable of handling the visualization of hundreds of thousands of nodes.
+The entire GUI is built on top of Vue.js and employs specific tools and libraries in order to provide great performance and high usability. For example, leveraging [Sigma.js v3](https://www.sigmajs.org/) for network visualization ensures a smooth user experience, capable of handling the visualization of hundreds of thousands of nodes.
 
 The neat separation between *frontend* and *backend* yields the possibility to scale and maintain them independently.
 
@@ -223,7 +460,7 @@ Alternatively, one can generate a synthetic complex network using either the Bar
 
 ![generation-and-upload](/frontend/public/imgs/random-generation-popup.png)
 
-***
+---
 
 ### Visualization and interaction
 
@@ -233,7 +470,7 @@ Topological network analysis is achievable with a dedicated dashboard:
 
 Different interactions are supported, i.e. node dragging and degree displaying. The controls on the right support zooming, *fullscreen* mode and vertex search.
 
-***
+---
 
 ### Centrality computation
 
@@ -241,7 +478,7 @@ Different centrality measures are supported along with a wide range of options a
 
 ![computation form](/frontend/public/imgs/computation-form.png)
 
-***
+---
 
 ### Results diagnostics and exportation
 
@@ -265,7 +502,30 @@ Results diagnostics comprehend a *snapshot* of the adjacency matrix sparsity pat
 > [!TIP]
 > Try hovering over the plots to observe additional information.
 
-> ## Tutorial and verification
+## Library demos
+
+Download `demos.zip` from the [latest GitHub Release](https://github.com/danilolecca/k-nodes-desktop/releases/latest) and extract it. From the extracted folder, create a virtual environment and install its dependencies:
+
+**macOS / Linux**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+**Windows — PowerShell**
+
+```powershell
+py -3.10 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+For running the demos and their descriptions, follow the `README.md` included
+in the extracted ZIP.
+
+## Tutorial and verification
 
 The following smoke test checks that K-NODES can import a network and
 compute a standard centrality index. It is not one of the timed experiments
@@ -274,7 +534,7 @@ in the paper. The numerical values below were independently checked from
 
 1. Launch K-NODES using the web application or a desktop installation.
 2. Import the supplied Graphology JSON file `arctic.json` using the network
-   upload control. 
+   upload control.
 3. Check that the resulting graph has **1,715 vertices and 6,228 distinct
    edges**. The JSON contains 6,676 edge records; 448 are repeated unordered
    vertex pairs and must not be counted twice in a simple graph. No
@@ -316,7 +576,7 @@ not as exact pass/fail outputs.
 
 **Input.** Use the provided `arctic.json` file (Graphology JSON). The
 undirected, unweighted simple graph has 1,715 vertices and 6,228 distinct
-edges. 
+edges.
 
 **Procedure.**
 
@@ -331,10 +591,6 @@ edges.
    rounding and the selected stopping tolerances. The manuscript reports
    matching rankings and reported scores for these two runs.
 
-**Exact settings to add from the screenshots before submission.** The
-LaTeX source references figure files but does not encode their values.
-Transcribe the following from the recorded K-NODES run:
-
 | Setting | Value used in Arctic comparison |
 | --- | --- |
 | Centrality measure | Subgraph Centrality |
@@ -344,7 +600,6 @@ Transcribe the following from the recorded K-NODES run:
 | Spectral/low-rank tolerance and stopping mode | 1e-9 |
 | Maximum spectral subspace size / candidate count, if used | 1715 |
 | Spectral shift and any remaining nondefault controls | true |
-
 
 ### B. Performance comparison with SoftNet
 
@@ -385,7 +640,6 @@ the median. Compare with Table "Median execution times" in the paper.
 Do not include graph creation, UI interaction, or file loading in the
 timed interval unless that was also included in the original tests;
 
-
 The following table reproduces the **reported medians** from the paper;
 each entry is `K-NODES / SoftNet` in seconds. These are reference
 measurements on the stated machine, not platform-independent numerical
@@ -402,5 +656,3 @@ outputs.
 | Gauss | `sgcen` | 4.019 / 2.493 | 842.3 / 467.5 | 2406 / 729.1 |
 | Gauss | `comm` | 8.798 / 3.815 | 1254 / 773.9 | 3952 / 1241 |
 | Gauss | `stconv` | 9.079 / 4.111 | 1535 / 691.1 | 4445 / 988.3 |
-
-

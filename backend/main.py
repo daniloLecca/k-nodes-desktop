@@ -4,12 +4,12 @@ import numpy as np
 import logging
 import argparse
 import uvicorn 
-import generate as gnt
-import centralities_nx as cnx
+from knodes import generate as gnt
+from knodes import centralities_nx as cnx
 from scipy import sparse
 from scipy.sparse import csc_matrix
 from scipy.sparse.linalg import eigsh
-from spectral_deflation import SOLVER_ERRORS
+from knodes.spectral_deflation import SOLVER_ERRORS
 from fastapi import FastAPI, File, UploadFile, Request, Header, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 import matplotlib.pyplot as plt
@@ -23,9 +23,9 @@ from utils import LowRankSubgraphCentrality, LowRankCommunicability, GaussSubgra
 from utils import HybridSubgraphCentrality, HybridCommunicability
 from utils import CentralityIndex, EigenvectorCentrality, KatzCentrality, PageRankCentrality
 from utils import extract_complex_network_from_file
-from gauss import gauss_exp, gauss_res, sgcengauss, commgauss, stconvgauss
-from lowrank import sgcenlr, commlr, stconvlr
-from hybrid import sgcenhyb, commhyb, stconvhyb
+from knodes.gauss import gauss_exp, gauss_res, sgcengauss, commgauss, stconvgauss
+from knodes.lowrank import sgcenlr, commlr, stconvlr
+from knodes.hybrid import sgcenhyb, commhyb, stconvhyb
 from layout import entire_network_layout
 
 from networkx.exception import PowerIterationFailedConvergence
@@ -35,7 +35,6 @@ from time import perf_counter
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
 
-NUMBER_OF_LOW_RANK_NODES_ESTIMATE = 10
 
 class BodySizeLimitMiddleware(BaseHTTPMiddleware):
     def __init__(self, app, max_body_size: int = 100 * 1024 * 1024):
@@ -250,9 +249,6 @@ async def get_sgclr(request: LowRankSubgraphCentrality, session: dict = Depends(
         "lr_max_iterations": request.max_iter or 300, 
         "lr_max_eigenvectors": 200,
         "lr_approximation_tol": request.low_rank_tol or 1e-3,
-        "lr_weak_convergence_tol": 1e-1,
-        "lr_min_additional_nodes": 1,
-        "lr_max_additional_nodes": 100,
         "lr_shift": request.shift if request.shift is not None else True, 
         "alpha": request.alpha or 0.0, 
         "lr_primme_batch_size": request.batch_size or 20,
@@ -262,7 +258,7 @@ async def get_sgclr(request: LowRankSubgraphCentrality, session: dict = Depends(
     }
     try: 
         t0 = perf_counter()
-        k_nodes, k_sgc, num_eigs, candidates_history = sgcenlr(network, request.fun_name or "exp", request.nnodes or 1, options)
+        k_nodes, k_sgc, num_eigs, candidates_history, convergence = sgcenlr(network, request.fun_name or "exp", request.nnodes or 1, options)
     except SOLVER_ERRORS: 
         return JSONResponse(status_code=400, content={"error": "max iterations reached"})
     return {
@@ -271,6 +267,7 @@ async def get_sgclr(request: LowRankSubgraphCentrality, session: dict = Depends(
         "vip_nodes": k_nodes.tolist(),
         "vip_scores": k_sgc.tolist(),
         "used_eigenpairs": num_eigs, 
+        "convergence_lowrank": convergence,
         "elapsed_time": perf_counter() - t0,
         "candidates_history": serialize_candidates_history(candidates_history)
     }
@@ -282,9 +279,6 @@ async def get_commlr(request: LowRankCommunicability, session: dict = Depends(ge
         "lr_max_iterations": request.max_iter or 300, 
         "lr_max_eigenvectors": 200,
         "lr_approximation_tol": request.low_rank_tol or 1e-3,
-        "lr_weak_convergence_tol": 1e-1,
-        "lr_min_additional_nodes": 1,
-        "lr_max_additional_nodes": 100,
         "lr_shift": request.shift if request.shift is not None else True, 
         "alpha": request.alpha or 0.0, 
         "lr_primme_batch_size": request.batch_size or 20,
@@ -294,7 +288,7 @@ async def get_commlr(request: LowRankCommunicability, session: dict = Depends(ge
     }
     try: 
         t0 = perf_counter()
-        k_nodes, k_comm, num_eigs, candidates_history = commlr(network, request.i, request.fun_name or "exp", request.nnodes or 1, options)
+        k_nodes, k_comm, num_eigs, candidates_history, convergence = commlr(network, request.i, request.fun_name or "exp", request.nnodes or 1, options)
     except SOLVER_ERRORS: 
         return JSONResponse(status_code=400, content={"error": "max iterations reached"})
     return {
@@ -303,6 +297,7 @@ async def get_commlr(request: LowRankCommunicability, session: dict = Depends(ge
         "vip_nodes": k_nodes.tolist(),
         "vip_scores": k_comm.tolist(),
         "used_eigenpairs": num_eigs, 
+        "convergence_lowrank": convergence,
         "elapsed_time": perf_counter() - t0,
         "candidates_history": serialize_candidates_history(candidates_history)
     }
@@ -314,9 +309,6 @@ async def get_stconvlr(request: LowRankSubgraphCentrality, session: dict = Depen
         "lr_max_iterations": request.max_iter or 300, 
         "lr_max_eigenvectors": 200,
         "lr_approximation_tol": request.low_rank_tol or 1e-3,
-        "lr_weak_convergence_tol": 1e-1,
-        "lr_min_additional_nodes": 1,
-        "lr_max_additional_nodes": 100,
         "lr_shift": request.shift if request.shift is not None else True, 
         "alpha": request.alpha or 0.0, 
         "lr_primme_batch_size": request.batch_size or 20,
@@ -326,7 +318,7 @@ async def get_stconvlr(request: LowRankSubgraphCentrality, session: dict = Depen
     }
     try: 
         t0 = perf_counter()
-        k_nodes, k_stconv, num_eigs, candidates_history = stconvlr(network, request.fun_name or "exp", request.nnodes or 1, options)
+        k_nodes, k_stconv, num_eigs, candidates_history, convergence = stconvlr(network, request.fun_name or "exp", request.nnodes or 1, options)
     except SOLVER_ERRORS: 
         return JSONResponse(status_code=400, content={"error": "max iterations reached"})
     return {
@@ -335,6 +327,7 @@ async def get_stconvlr(request: LowRankSubgraphCentrality, session: dict = Depen
         "vip_nodes": k_nodes.tolist(),
         "vip_scores": k_stconv.tolist(),
         "used_eigenpairs": num_eigs, 
+        "convergence_lowrank": convergence,
         "elapsed_time": perf_counter() - t0,
         "candidates_history": serialize_candidates_history(candidates_history)
     }
@@ -417,10 +410,7 @@ async def get_sgchyb(request: HybridSubgraphCentrality, session: dict = Depends(
         "lr_max_iterations": request.max_iter or 300, 
         "lr_max_eigenvectors": 200,
         "lr_approximation_tol": request.low_rank_tol or 1e-3,
-        "lr_weak_convergence_tol": 1e-1,
-        "lr_nnodes": request.low_rank_nnodes or int(NUMBER_OF_LOW_RANK_NODES_ESTIMATE * request.nnodes),
-        "lr_min_additional_nodes": 5,
-        "lr_max_additional_nodes": 100,
+        "lr_nnodes": request.low_rank_nnodes or request.nnodes or 1,
         "lr_shift": request.shift if request.shift is not None else True,
         "lr_primme_batch_size": request.batch_size or 20,
         "lr_primme_tol": 1e-5,
@@ -459,10 +449,7 @@ async def get_commhyb(request: HybridCommunicability, session: dict = Depends(ge
         "lr_max_iterations": request.max_iter or 300, 
         "lr_max_eigenvectors": 200,
         "lr_approximation_tol": request.low_rank_tol or 1e-3,
-        "lr_weak_convergence_tol": 1e-1,
-        "lr_nnodes": request.low_rank_nnodes or int(NUMBER_OF_LOW_RANK_NODES_ESTIMATE * request.nnodes),
-        "lr_min_additional_nodes": 5,
-        "lr_max_additional_nodes": 100,
+        "lr_nnodes": request.low_rank_nnodes or request.nnodes or 1,
         "lr_shift": request.shift if request.shift is not None else True,
         "lr_primme_batch_size": request.batch_size or 20,
         "lr_primme_tol": 1e-5,
@@ -502,10 +489,7 @@ async def get_stconvhyb(request: HybridSubgraphCentrality, session: dict = Depen
         "lr_max_iterations": request.max_iter or 300, 
         "lr_max_eigenvectors": 200,
         "lr_approximation_tol": request.low_rank_tol or 1e-3,
-        "lr_weak_convergence_tol": 1e-1,
-        "lr_nnodes": request.low_rank_nnodes or int(NUMBER_OF_LOW_RANK_NODES_ESTIMATE * request.nnodes),
-        "lr_min_additional_nodes": 5,
-        "lr_max_additional_nodes": 100,
+        "lr_nnodes": request.low_rank_nnodes or request.nnodes or 1,
         "lr_shift": request.shift if request.shift is not None else True,
         "lr_primme_batch_size": request.batch_size or 20,
         "lr_primme_tol": 1e-5,

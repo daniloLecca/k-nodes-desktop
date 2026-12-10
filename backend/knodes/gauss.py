@@ -5,11 +5,8 @@ from scipy.sparse import csc_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.linalg import norm, eigh_tridiagonal
 from typing import Literal, Optional, Tuple, Dict, Any, Union
-from time import perf_counter
-import logging
-
-logger = logging.getLogger(__name__)
-logging.basicConfig(level=logging.INFO)
+from tqdm import tqdm
+import warnings
 
 def expm_eig(T: np.ndarray, mu: float = 0.0) -> float:
     """
@@ -106,9 +103,7 @@ def gauss_exp(A: Union[csc_matrix, np.ndarray], u: np.ndarray, theta: Optional[f
     if theta is None:
         # if not given, the largest eigenvalue is computed
         # 'LA' = Largest Algebraic
-        t0 = perf_counter()
         theta = eigsh(A, k=1, which='LA', return_eigenvectors=False)[0]
-        print(f"Tempo eigsh: {perf_counter() - t0:.4f} s")            
 
     # Use options["gauss_largest_eigenvalue"] if explicitly set (even if 0.0), otherwise use theta
     mu = theta if options["gauss_largest_eigenvalue"] is None else options["gauss_largest_eigenvalue"]
@@ -145,7 +140,6 @@ def gauss_exp(A: Union[csc_matrix, np.ndarray], u: np.ndarray, theta: Optional[f
     
     # Lanczos loop
     i = 0 
-    t0 = perf_counter()
     while (dif > options["gauss_tol"] * abs(g)) and (i < max_n):
         
         # compute the product between the adjacency matrix and the vector
@@ -237,7 +231,6 @@ def gauss_exp(A: Union[csc_matrix, np.ndarray], u: np.ndarray, theta: Optional[f
         dif = abs(gr - g) / 2.0
         
         i += 1 
-    print(f"Tempo fine ciclo: {perf_counter() - t0:.4f} s")            
     # final result
     # fval = bet(1)^2 * (gr + g)/2
     # bet[0] is the initial norm of u
@@ -248,7 +241,7 @@ def gauss_exp(A: Union[csc_matrix, np.ndarray], u: np.ndarray, theta: Optional[f
     if np.isfinite(e_mu):
         fval = e_mu * fval
     else:
-        print(f"Warning: Result is scaled by exp({mu:.2e})")
+        warnings.warn(f"Result is scaled by exp({mu:.2e})", RuntimeWarning)
     
     return fval, info # return the final value, iterations
 
@@ -442,7 +435,8 @@ def gauss_res(A: Union[csc_matrix, np.ndarray], u: np.ndarray, rho: float, alpha
 def sgcengauss(A: csc_matrix, 
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
-            opts: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
+            opts: Optional[Dict[str, Any]] = None,
+            verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
     """
     Computes subgraph centrality for all nodes in the network via Gauss quadrature and extracts the top K-nodes.
     For each node i, evaluates the bilinear form e_i' * f(A) * e_i where f is exp(A) or the resolvent (I - alpha*A)^(-1).
@@ -457,6 +451,7 @@ def sgcengauss(A: csc_matrix,
             - "gauss_max_iterations": Maximum Lanczos iterations per node (default: 200).
             - "gauss_largest_eigenvalue": Upper bound on lambda_max(A) (default: computed via eigsh).
             - "alpha": Resolvent parameter (required if fun_name == "res", must satisfy 0 < alpha < 1/lambda_max).
+        verbose (bool): Show a progress bar and elapsed time (default: False).
 
     Returns:
         Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
@@ -474,8 +469,6 @@ def sgcengauss(A: csc_matrix,
     gauss_largest_eigenvalue = opts.get("gauss_largest_eigenvalue", eigsh(A, k=1, which='LA', return_eigenvectors=False)[0])
     alpha = opts.get("alpha", 0.0)
 
-    logger.info(f"Starting sgcengauss: nnodes = {nnodes}, options = {opts}")
-
     n = A.shape[0]
 
     allsg = np.zeros(n)
@@ -488,13 +481,11 @@ def sgcengauss(A: csc_matrix,
     if fun_name == 'res' and not (0 < alpha < 1 / theta):
         raise ValueError(f"alpha must be in (0, {1/theta:.6f}), got {alpha}")
 
-    for i in range(n):
+    for i in tqdm(range(n), desc="Gauss subgraph centrality", disable=not verbose):
         ei[i] = 1
-        t0 = perf_counter()
         allsg[i], iters[i] = gauss_exp(A, ei, theta, opts) if fun_name == "exp" else gauss_res(A, ei, theta, alpha, opts)
         ei[i] = 0
         info += 1 if iters[i] >= gauss_max_iterations else 0
-        logger.info(f"matrix-vector products, maxn, node, elapsed time: {iters[i]}, {gauss_max_iterations}, {i}, {perf_counter() - t0:.4f}")
         
     
     indx = np.argsort(allsg)[::-1]
@@ -503,8 +494,6 @@ def sgcengauss(A: csc_matrix,
     k_nodes = indx[:nnodes]
     k_sgc = allsg[:nnodes]
 
-    logger.info("gauss function completed")
-
     return k_nodes, k_sgc, info > 0, iters, allsg
 
 
@@ -512,7 +501,8 @@ def commgauss(A: csc_matrix,
             i: int, 
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
-            opts: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
+            opts: Optional[Dict[str, Any]] = None,
+            verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
     """
     Computes communicability between target node i and all other nodes via Gauss quadrature and polarization identity.
     Extracts the connected component of node i for numerical stability. 
@@ -528,6 +518,7 @@ def commgauss(A: csc_matrix,
             - "gauss_max_iterations": Maximum Lanczos iterations per node evaluation (default: 200).
             - "gauss_largest_eigenvalue": Upper bound on lambda_max of the connected component (default: computed via eigsh).
             - "alpha": Resolvent parameter (required if fun_name == "res", must satisfy 0 < alpha < 1/lambda_max).
+        verbose (bool): Show a progress bar and elapsed time (default: False).
 
     Returns:
         Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
@@ -554,10 +545,7 @@ def commgauss(A: csc_matrix,
     n_sub = A_sub.shape[0]
     
     if n_sub == 1:
-        logger.warning(f"the connected component of node {i} contains only the node itself.")
         return np.array([]), np.array([]), False, np.array([]), np.array([])
-
-    logger.info(f"Extracted isolated network: {n_sub} nodes (original: {A.shape[0]} nodes).")
 
     if opts is None: 
         opts = {}
@@ -567,10 +555,6 @@ def commgauss(A: csc_matrix,
     # Compute largest eigenvalue of A_sub instead of A
     gauss_largest_eigenvalue = opts.get("gauss_largest_eigenvalue", eigsh(A_sub, k=1, which='LA', return_eigenvectors=False)[0])
     alpha = opts.get("alpha", 0.0)
-    logger.info(alpha)
-
-    logger.info(f"Starting commgauss: nnodes = {nnodes}, options = {opts}")
-
     allcomm_local = np.zeros(n_sub)
     iters_local = np.zeros(n_sub)
     y_local = np.zeros(n_sub)
@@ -578,33 +562,28 @@ def commgauss(A: csc_matrix,
     info = 0
 
     theta = gauss_largest_eigenvalue
-    logger.info(theta)
     if fun_name == 'res' and not (0 < alpha < 1 / theta):
         raise ValueError(f"alpha must be in (0, {1/theta:.6f}), got {alpha}")
 
     y_local[local_i] = 1
-    for j in range(n_sub):
-        t0 = perf_counter()
+    for j in tqdm(range(n_sub), desc="Gauss communicability", disable=not verbose):
         if j == local_i:
-            allcomm_local[j], iters_local[j] = gauss_exp(A_sub, y_local, theta, opts) if fun_name == "exp" else gauss_res(A_sub, y_local, theta, alpha, opts)
-        else: 
-            y_local[j] = 1
-            allcomm1, iters1 = gauss_exp(A_sub, y_local/np.sqrt(2), theta, opts) if fun_name == "exp" else gauss_res(A_sub, y_local/np.sqrt(2), theta, alpha, opts)
-            iters_local[j] = iters1
-            y_local[j] = -1
-            allcomm2, iters2 = gauss_exp(A_sub, y_local/np.sqrt(2), theta, opts) if fun_name == "exp" else gauss_res(A_sub, y_local/np.sqrt(2), theta, alpha, opts)
-            iters_local[j] += iters2
-            allcomm_local[j] = 0.5 * (allcomm1 - allcomm2)
-            y_local[j] = 0
+            continue
+        y_local[j] = 1
+        allcomm1, iters1 = gauss_exp(A_sub, y_local/np.sqrt(2), theta, opts) if fun_name == "exp" else gauss_res(A_sub, y_local/np.sqrt(2), theta, alpha, opts)
+        iters_local[j] = iters1
+        y_local[j] = -1
+        allcomm2, iters2 = gauss_exp(A_sub, y_local/np.sqrt(2), theta, opts) if fun_name == "exp" else gauss_res(A_sub, y_local/np.sqrt(2), theta, alpha, opts)
+        iters_local[j] += iters2
+        allcomm_local[j] = 0.5 * (allcomm1 - allcomm2)
+        y_local[j] = 0
         info += 1 if iters_local[j] >= gauss_max_iterations else 0
-        logger.info(f"matrix-vector products, maxn, node, elapsed time: {iters_local[j]}, {gauss_max_iterations}, {original_indices[j]}, {perf_counter() - t0:.4f}")
         
     
-    indx_local = np.argsort(allcomm_local)[::-1]
-    allcomm_sorted = allcomm_local[indx_local]
-
+    other_indices = np.delete(np.arange(n_sub), local_i)
+    indx_local = other_indices[np.argsort(allcomm_local[other_indices])[::-1]]
     k_local_indices = indx_local[:nnodes]
-    k_comm = allcomm_sorted[:nnodes]
+    k_comm = allcomm_local[k_local_indices]
 
     # mapping to original matrix
     k_nodes = original_indices[k_local_indices]
@@ -613,15 +592,14 @@ def commgauss(A: csc_matrix,
     iters_original = np.zeros(A.shape[0])
     iters_original[original_indices] = iters_local
 
-    logger.info("commgauss function completed")
-
     return k_nodes, k_comm, info > 0, iters_original, allcomm_original  
 
 
 def stconvgauss(A: csc_matrix, 
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
-            opts: Optional[Dict[str, Any]] = None) -> Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
+            opts: Optional[Dict[str, Any]] = None,
+            verbose: bool = False) -> Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
     """
     Computes starting convenience for all nodes in the network via Gauss quadrature and extracts the top K-nodes.
     Starting convenience represents total communicability from node i to the entire network: e_i' * f(A) * 1.
@@ -636,6 +614,7 @@ def stconvgauss(A: csc_matrix,
             - "gauss_max_iterations": Maximum Lanczos iterations per node (default: 200).
             - "gauss_largest_eigenvalue": Upper bound on lambda_max(A) (default: computed via eigsh).
             - "alpha": Resolvent parameter (required if fun_name == "res", must satisfy 0 < alpha < 1/lambda_max).
+        verbose (bool): Show a progress bar and elapsed time (default: False).
 
     Returns:
         Tuple[np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray]:
@@ -655,10 +634,7 @@ def stconvgauss(A: csc_matrix,
 
     n = A.shape[0]
 
-    logger.info(f"Starting stconvgauss: nnodes = {nnodes}, options = {opts}")
-    
     if n == 1:
-        logger.warning("the network has only 1 node, returning trivial result")
         return np.array([0]), np.array([1.0]), False, np.array([0]), np.array([1.0])
 
     allstconv = np.zeros(n)
@@ -676,10 +652,8 @@ def stconvgauss(A: csc_matrix,
     np3 = n + 3
     nm1 = n - 1
 
-    for i in range(n):
+    for i in tqdm(range(n), desc="Gauss starting convenience", disable=not verbose):
         y[i] = 2  
-        t0 = perf_counter()
-
         allstconv1, inf = gauss_exp(A, y/np.sqrt(np3), theta, opts) if fun_name == "exp" else gauss_res(A, y/np.sqrt(np3), theta, alpha, opts)
         iters[i] = inf
         
@@ -691,7 +665,6 @@ def stconvgauss(A: csc_matrix,
 
         info += 1 if iters[i] >= gauss_max_iterations else 0
         y[i] = 1  
-        logger.info(f"matrix-vector products, maxn, node, elapsed time: {iters[i]}, {gauss_max_iterations}, {i}, {perf_counter() - t0:.4f}")
         
     
     indx = np.argsort(allstconv)[::-1]
@@ -699,7 +672,5 @@ def stconvgauss(A: csc_matrix,
 
     k_nodes = indx[:nnodes]
     k_stconv = allstconv[:nnodes]
-
-    logger.info("gauss function completed")
 
     return k_nodes, k_stconv, info > 0, iters, allstconv

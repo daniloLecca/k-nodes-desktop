@@ -1,7 +1,9 @@
+"""Compute eigenpairs with PRIMME or a SciPy ARPACK fallback.
+
+When PRIMME is unavailable (for example, on Windows), the solver automatically
+uses spectral deflation built on :func:`scipy.sparse.linalg.eigsh` (ARPACK).
 """
-If PRIMME is installed then is directly used; otherwise (es. Windows) spectral deflation is employed.
-"""
-import logging
+import warnings
 
 import numpy as np
 from scipy.sparse import csc_matrix, identity, issparse
@@ -14,10 +16,8 @@ from scipy.sparse.linalg import (
 
 try:
     import primme
-except ImportError:  # es. Windows
+except ImportError:  # e.g. on Windows
     primme = None
-
-logger = logging.getLogger(__name__)
 
 _USE_PRIMME = primme is not None
 
@@ -67,10 +67,6 @@ def _orthonormal_basis(lock, n, rtol=1e-10):
         raise ValueError(f"lock must have shape ({n}, m), got {VA.shape}")
     U, s, _ = np.linalg.svd(VA, full_matrices=False)
     keep = s > rtol * s[0]
-    if not np.all(keep):
-        logger.warning(
-            "lock: %d numerically dependent columns have been discarded", int((~keep).sum())
-        )
     return U[:, keep]
 
 
@@ -114,13 +110,12 @@ def _shift_invert_plain(A, k, sigma, tol, maxiter, v0, ncv):
         try:
             return scipy_eigsh(A, k=k, sigma=s, which="LM", tol=tol,
                                maxiter=maxiter, v0=v0, ncv=ncv)
-        except ArpackError:      # ArpackError e' sottoclasse di RuntimeError:
+        except ArpackError:      # ArpackError is a subclass of RuntimeError:
             raise                # needs to be raised before singularity check'
         except RuntimeError as e:
             if "singular" not in str(e).lower() or attempt == _MAX_SIGMA_RETRIES:
                 raise
             s = sigma + (attempt + 1) * 1e-6 * max(abs(sigma), 1.0)
-            logger.warning("A - sigma*I is singular, retrying with sigma=%.12g", s)
 
 
 def _deflated_shift_invert(A, k, sigma, VA, tol, maxiter, v0, ncv):
@@ -143,7 +138,6 @@ def _deflated_shift_invert(A, k, sigma, VA, tol, maxiter, v0, ncv):
             if "singular" not in str(e).lower() or attempt == _MAX_SIGMA_RETRIES:
                 raise
             s = sigma + (attempt + 1) * 1e-6 * max(abs(sigma), 1.0)
-            logger.warning("A - sigma*I singular, trying again with sigma=%.12g", s)
 
     def matvec(x):
         x = x - VA @ (VAH @ x)
@@ -153,8 +147,6 @@ def _deflated_shift_invert(A, k, sigma, VA, tol, maxiter, v0, ncv):
     op = LinearOperator((n, n), matvec=matvec, dtype=np.float64)
     mu, X = scipy_eigsh(op, k=k, which="LM", tol=tol, maxiter=maxiter,
                         v0=v0, ncv=ncv)
-    if np.any(np.abs(mu) < 1e-14):
-        logger.warning("operator eigenvalue ~= 0 in deflationated shift-invert.")
     lam = s + 1.0 / mu
     order = np.argsort(lam)
     return lam[order], X[:, order]
@@ -224,14 +216,12 @@ def eigsh_batch(A, k, which="LA", tol=1e-6, maxiter=1000, lock=None, sigma=None,
     if check_residual:
         res = true_residuals(A, w, X)
         limit = 10.0 * tol * max(1.0, float(np.max(np.abs(w))))
-        msg = f"real max residual = {res.max():.2e}"
-        if VA is not None:
-            msg += f", ||V^T X|| max = {np.abs(VA.T @ X).max():.2e}"
         if res.max() > limit:
-            logger.warning("%s (threshold %.2e): the deflation is accumulating error; "
-                           "tighten tol in the previous batches", msg, limit)
-        else:
-            logger.info(msg)
+            warnings.warn(
+                f"real max residual = {res.max():.2e} exceeds threshold {limit:.2e}; "
+                "the deflation may be accumulating error",
+                RuntimeWarning,
+            )
     return w, X
 
 
@@ -299,7 +289,7 @@ def _selftest(n=10000, m=10, k=10, seed=1):
         G = sp.triu(G, 1)
         A = csc_matrix(((G + G.T) > 0).astype(np.float64))  # symmetric, null diagonal
 
-        ref = np.linalg.eigvalsh(A.toarray())  # crescente
+        ref = np.linalg.eigvalsh(A.toarray())  # ascending
 
         # LA
         w1, V1 = eigsh_batch(A, m, "LA", tol=1e-10)
@@ -327,5 +317,4 @@ def _selftest(n=10000, m=10, k=10, seed=1):
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
     _selftest()

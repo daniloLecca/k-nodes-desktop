@@ -1,20 +1,17 @@
 import numpy as np
-from gauss import gauss_exp, gauss_res
-from lowrank import sgcenlr, commlr, stconvlr
+from .gauss import gauss_exp, gauss_res
+from .lowrank import sgcenlr, commlr, stconvlr
 from scipy.sparse.linalg import eigsh
 from scipy.sparse import csc_matrix
 from scipy.sparse.csgraph import connected_components
 from typing import Literal, Optional, Tuple, Dict, Any
-from time import perf_counter
-import logging
-
-logger = logging.getLogger(__name__)
-logging.basicConfig(level=logging.INFO)
+from tqdm import tqdm
 
 def sgcenhyb(A: csc_matrix, 
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
-            opts: Optional[Dict[str, Any]] = None) -> Tuple[
+            opts: Optional[Dict[str, Any]] = None,
+            verbose: bool = False) -> Tuple[
                 np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray, np.ndarray, np.ndarray, int, list, 
                 Literal['no convergence', 'strong convergence', 'weak convergence']]:
     """
@@ -34,12 +31,13 @@ def sgcenhyb(A: csc_matrix,
         Number of final top K-nodes to identify.
     opts : Optional[Dict[str, Any]]
         Merged dictionary of options for both low-rank and Gauss quadrature stages:
-        - 'lr_nnodes' (int): Number of candidate nodes sought during low-rank filtering (typically larger than nnodes).
+        - 'lr_nnodes' (int): Number sought by the low-rank stage (defaults to nnodes and is clamped to at least nnodes).
         - 'gauss_tol' (float): Tolerance for Gauss quadrature convergence (default: 1e-3).
         - 'gauss_max_iterations' (int): Maximum Lanczos iterations per candidate node in Gauss stage (default: 200).
         - 'gauss_largest_eigenvalue' (float): Upper bound on lambda_max(A) (default: computed via eigsh).
         - 'alpha' (float): Resolvent attenuation factor (required if fun_name == 'res').
         - Low-rank options passed to sgcenlr ('lr_max_iterations', 'lr_approximation_tol', 'lr_primme_batch_size', etc.).
+        - verbose (bool): Show progress bars and elapsed time (default: False).
 
     Returns:
     -------
@@ -47,16 +45,14 @@ def sgcenhyb(A: csc_matrix,
         - k_nodes (np.ndarray): Indices of the top K-nodes identified after Gauss quadrature, sorted in descending order of score.
         - k_sgc (np.ndarray): Subgraph centrality scores of the final top K-nodes.
         - flag (bool): True if Gauss quadrature reached gauss_max_iterations on any evaluated candidate node.
-        - iters (np.ndarray): Number of matrix-vector products performed by Gauss quadrature for each evaluated candidate node.
-        - allsg (np.ndarray): Subgraph centrality scores computed via Gauss quadrature for all candidate nodes in k_lr.
+        - iters (np.ndarray): Length-n vector of Gauss matrix-vector products, indexed by vertex.
+        - allsg (np.ndarray): Length-n vector of Gauss scores, indexed by vertex (zero for discarded vertices).
         - k_lr (np.ndarray): Indices of candidate nodes selected by the first-stage low-rank approximation.
         - ksgc_lr (np.ndarray): Subgraph centrality scores estimated by the low-rank approximation for k_lr.
         - realN_lr (int): Number of eigenpairs used during the low-rank approximation stage.
         - S_history_lr (list): Candidate bounds history log throughout the low-rank approximation.
         - low_rank_convergence (str): Convergence outcome of the low-rank stage:
-            'strong convergence' if exactly lr_nnodes were retained,
-            'weak convergence' if additional nodes were retained,
-            'no convergence' if all nodes in the network were retained.
+            the convergence status returned by the low-rank stage.
     """
     if opts is None: 
         opts = {}
@@ -68,7 +64,10 @@ def sgcenhyb(A: csc_matrix,
 
     n = A.shape[0]
 
-    k_lr, ksgc_lr, realN_lr, S_history_lr = sgcenlr(A, fun_name=fun_name, nnodes=opts["lr_nnodes"], opts=opts)
+    lr_nnodes = max(int(opts.get("lr_nnodes", nnodes)), nnodes)
+    k_lr, ksgc_lr, realN_lr, S_history_lr, low_rank_convergence = sgcenlr(
+        A, fun_name=fun_name, nnodes=lr_nnodes, opts=opts, verbose=verbose
+    )
 
     low_rank_size = k_lr.shape[0]
     allsg = np.zeros(low_rank_size)
@@ -81,35 +80,30 @@ def sgcenhyb(A: csc_matrix,
     if fun_name == 'res' and not (0 < alpha < 1 / theta):
         raise ValueError(f"alpha must be in (0, {1/theta:.6f}), got {alpha}")
 
-    for i in range(low_rank_size):
+    for i in tqdm(range(low_rank_size), desc="Hybrid subgraph centrality", disable=not verbose):
         ei[k_lr[i]] = 1
-        t0 = perf_counter()
         allsg[i], iters[i] = gauss_exp(A, ei, theta, opts) if fun_name == "exp" else gauss_res(A, ei, theta, alpha, opts)
         ei[k_lr[i]] = 0
         info += 1 if iters[i] >= gauss_max_iterations else 0
-        logger.info(f"matrix-vector products, maxn, node, elapsed time: {iters[i]}, {gauss_max_iterations}, {i}, {perf_counter() - t0:.4f}")
         
     
     indx = np.argsort(allsg)[::-1]
-    allsg = allsg[indx]
-
     k_nodes = k_lr[indx[:nnodes]]
-    k_sgc = allsg[:nnodes]
+    k_sgc = allsg[indx[:nnodes]]
 
-    if low_rank_size == n:
-        low_rank_convergence = "no convergence"
-    elif low_rank_size == opts["lr_nnodes"]: 
-        low_rank_convergence = "strong convergence"
-    else:
-        low_rank_convergence = "weak convergence"
+    allsg_full = np.zeros(n)
+    allsg_full[k_lr] = allsg
+    iters_full = np.zeros(n)
+    iters_full[k_lr] = iters
 
-    return k_nodes, k_sgc, info > 0, iters, allsg, k_lr, ksgc_lr, realN_lr, S_history_lr, low_rank_convergence
+    return k_nodes, k_sgc, info > 0, iters_full, allsg_full, k_lr, ksgc_lr, realN_lr, S_history_lr, low_rank_convergence
 
 def commhyb(A: csc_matrix, 
             i: int,
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
-            opts: Optional[Dict[str, Any]] = None) -> Tuple[
+            opts: Optional[Dict[str, Any]] = None,
+            verbose: bool = False) -> Tuple[
                 np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray, np.ndarray, np.ndarray, int, list, 
                 Literal['no convergence', 'strong convergence', 'weak convergence']]:
     """
@@ -132,12 +126,13 @@ def commhyb(A: csc_matrix,
         Number of final top K-nodes to identify.
     opts : Optional[Dict[str, Any]]
         Merged configuration dictionary for low-rank and Gauss quadrature stages:
-        - 'lr_nnodes' (int): Candidate pool size sought during the low-rank stage (commlr).
+        - 'lr_nnodes' (int): Number sought by the low-rank stage (defaults to nnodes and is clamped to at least nnodes).
         - 'gauss_tol' (float): Convergence tolerance for Gauss-Radau quadrature (default: 1e-3).
         - 'gauss_max_iterations' (int): Maximum Lanczos iterations per polarization vector in Gauss stage (default: 200).
         - 'gauss_largest_eigenvalue' (float): Upper bound on lambda_max(A_sub) (default: computed via eigsh on component).
         - 'alpha' (float): Resolvent attenuation factor in (0, 1/lambda_max) (required if fun_name == 'res').
         - Low-rank options passed to commlr ('lr_max_iterations', 'lr_approximation_tol', 'lr_primme_batch_size', etc.).
+        - verbose (bool): Show progress bars and elapsed time (default: False).
 
     Returns:
     -------
@@ -152,9 +147,7 @@ def commhyb(A: csc_matrix,
         - realN_lr (int): Number of eigenpairs used during the low-rank approximation stage.
         - S_history_lr (list): Candidate bounds history log throughout the low-rank iterations.
         - low_rank_convergence (str): Convergence outcome of the low-rank stage:
-            'strong convergence' if exactly lr_nnodes were retained,
-            'weak convergence' if additional nodes were retained,
-            'no convergence' if all nodes in the connected component were retained.
+            the convergence status returned by the low-rank stage.
     """
     if i < 0 or i >= A.shape[0]:
         raise ValueError(f"node {i} not found, must be in the range [0, {A.shape[0]})") 
@@ -173,10 +166,7 @@ def commhyb(A: csc_matrix,
     n_sub = A_sub.shape[0]
     
     if n_sub == 1:
-        logger.warning(f"the connected component of node {i} contains only the node itself.")
         return np.array([]), np.array([]), False, np.array([]), np.array([]), np.array([]), np.array([]), 0, [], "strong convergence"
-
-    logger.info(f"Extracted isolated network: {n_sub} nodes (original: {A.shape[0]} nodes).")
 
     ################################## END CONNECTED COMPONENT EXTRACTION ##########################
     if opts is None: 
@@ -192,8 +182,10 @@ def commhyb(A: csc_matrix,
     if fun_name == 'res' and not (0 < alpha < 1 / theta):
         raise ValueError(f"alpha must be in (0, {1/theta:.6f}), got {alpha}")
 
-    # WARNING: nnodes (parameter commlr) should be big enough otherwise some nodes get filtered out
-    k_lr, kcomm_lr, realN_lr, S_history_lr = commlr(A, i, fun_name=fun_name, nnodes=opts["lr_nnodes"], opts=opts)
+    lr_nnodes = max(int(opts.get("lr_nnodes", nnodes)), nnodes)
+    k_lr, kcomm_lr, realN_lr, S_history_lr, low_rank_convergence = commlr(
+        A, i, fun_name=fun_name, nnodes=lr_nnodes, opts=opts, verbose=verbose
+    )
 
     low_rank_size = k_lr.shape[0]
     allcomm_local = np.zeros(low_rank_size)
@@ -209,8 +201,8 @@ def commhyb(A: csc_matrix,
     y_local[local_i] = 1
     
     # perform Gauss quadrature only on the nodes identified by the low rank approximation
-    for idx, j_local in enumerate(k_lr_local_indices):
-        t0 = perf_counter()
+    for idx, j_local in tqdm(enumerate(k_lr_local_indices), total=low_rank_size, desc="Hybrid communicability", disable=not verbose):
+
         if j_local == local_i:
             allcomm_local[idx], iters_local[idx] = gauss_exp(A_sub, y_local, theta, opts) if fun_name == "exp" else gauss_res(A_sub, y_local, theta, alpha, opts)
         else: 
@@ -226,7 +218,6 @@ def commhyb(A: csc_matrix,
             y_local[j_local] = 0
             
         info += 1 if iters_local[idx] >= gauss_max_iterations else 0
-        logger.info(f"matrix-vector products, maxn, node, elapsed time: {iters_local[idx]}, {gauss_max_iterations}, {k_lr[idx]}, {perf_counter() - t0:.4f}")
         
     # ordering of the indexes and communicabilities 
     indx_local = np.argsort(allcomm_local)[::-1]
@@ -236,14 +227,6 @@ def commhyb(A: csc_matrix,
     k_nodes = k_lr[indx_local[:nnodes]]
     k_comm = allcomm_sorted[:nnodes]
 
-    # check low rank convergence
-    if low_rank_size == n_sub:
-        low_rank_convergence = "no convergence"
-    elif low_rank_size == opts["lr_nnodes"]: 
-        low_rank_convergence = "strong convergence"
-    else:
-        low_rank_convergence = "weak convergence"
-
     # insert the k communicabilities into the original vector
     n = A.shape[0]
     allcomm_full = np.zeros(n)
@@ -252,14 +235,13 @@ def commhyb(A: csc_matrix,
     iters_full = np.zeros(n)
     iters_full[k_lr] = iters_local
 
-    logger.info("commhyb function completed")
-
     return k_nodes, k_comm, info > 0, iters_full, allcomm_full, k_lr, kcomm_lr, realN_lr, S_history_lr, low_rank_convergence
 
 def stconvhyb(A: csc_matrix, 
             fun_name: Literal["exp", "res"] = "exp", 
             nnodes: int = 1, 
-            opts: Optional[Dict[str, Any]] = None) -> Tuple[
+            opts: Optional[Dict[str, Any]] = None,
+            verbose: bool = False) -> Tuple[
                 np.ndarray, np.ndarray, bool, np.ndarray, np.ndarray, np.ndarray, np.ndarray, int, list, 
                 Literal['no convergence', 'strong convergence', 'weak convergence']]:
     """
@@ -279,12 +261,13 @@ def stconvhyb(A: csc_matrix,
         Number of final top K-nodes to identify.
     opts : Optional[Dict[str, Any]]
         Merged configuration dictionary for low-rank and Gauss quadrature stages:
-        - 'lr_nnodes' (int): Candidate pool size sought during the low-rank stage (stconvlr).
+        - 'lr_nnodes' (int): Number sought by the low-rank stage (defaults to nnodes and is clamped to at least nnodes).
         - 'gauss_tol' (float): Convergence tolerance for Gauss-Radau quadrature (default: 1e-3).
         - 'gauss_max_iterations' (int): Maximum Lanczos iterations per polarization vector in Gauss stage (default: 200).
         - 'gauss_largest_eigenvalue' (float): Upper bound on lambda_max(A) (default: computed via eigsh).
         - 'alpha' (float): Resolvent attenuation factor in (0, 1/lambda_max) (required if fun_name == 'res').
         - Low-rank options passed to stconvlr ('lr_max_iterations', 'lr_approximation_tol', 'lr_primme_batch_size', etc.).
+        - verbose (bool): Show progress bars and elapsed time (default: False).
 
     Returns:
     -------
@@ -299,9 +282,7 @@ def stconvhyb(A: csc_matrix,
         - realN_lr (int): Number of eigenpairs used during the low-rank approximation stage.
         - S_history_lr (list): Candidate bounds history log throughout the low-rank iterations.
         - low_rank_convergence (str): Convergence outcome of the low-rank stage:
-            'strong convergence' if exactly lr_nnodes were retained,
-            'weak convergence' if additional nodes were retained,
-            'no convergence' if all nodes in the network were retained.
+            the convergence status returned by the low-rank stage.
     """
     if opts is None: 
         opts = {}
@@ -314,10 +295,12 @@ def stconvhyb(A: csc_matrix,
     n = A.shape[0]
 
     if n == 1:
-        logger.warning("the network has only 1 node, returning trivial result")
         return np.array([0]), np.array([1.0]), False, np.array([0]), np.array([1.0]), np.array([0]), np.array([1.0]), 0, [], "strong convergence"
 
-    k_lr, kstconv_lr, realN_lr, S_history_lr = stconvlr(A, fun_name=fun_name, nnodes=opts["lr_nnodes"], opts=opts)
+    lr_nnodes = max(int(opts.get("lr_nnodes", nnodes)), nnodes)
+    k_lr, kstconv_lr, realN_lr, S_history_lr, low_rank_convergence = stconvlr(
+        A, fun_name=fun_name, nnodes=lr_nnodes, opts=opts, verbose=verbose
+    )
 
     low_rank_size = k_lr.shape[0]
     allstconv = np.zeros(low_rank_size)
@@ -334,10 +317,8 @@ def stconvhyb(A: csc_matrix,
     nm1 = n - 1
 
     # perform Gauss quadrature only on the nodes identified by the low rank approximation
-    for idx, i in enumerate(k_lr):
+    for idx, i in tqdm(enumerate(k_lr), total=low_rank_size, desc="Hybrid starting convenience", disable=not verbose):
         y[i] = 2  
-        t0 = perf_counter()
-
         allstconv1, inf = gauss_exp(A, y/np.sqrt(np3), theta, opts) if fun_name == "exp" else gauss_res(A, y/np.sqrt(np3), theta, alpha, opts)
         iters[idx] = inf
         
@@ -349,31 +330,18 @@ def stconvhyb(A: csc_matrix,
 
         info += 1 if iters[idx] >= gauss_max_iterations else 0
         y[i] = 1  
-        logger.info(f"matrix-vector products, maxn, node, elapsed time: {iters[idx]}, {gauss_max_iterations}, {i}, {perf_counter() - t0:.4f}")
     
     # ordering of the indexes and communicabilities 
     indx = np.argsort(allstconv)[::-1]
-    allstconv = allstconv[indx]
-
     # the final k nodes are a subset of the nodes selected through the low rank approximation
     k_nodes = k_lr[indx[:nnodes]]
-    k_stconv = allstconv[:nnodes]
-
-    # check low rank convergence
-    if low_rank_size == n:
-        low_rank_convergence = "no convergence"
-    elif low_rank_size == opts["lr_nnodes"]: 
-        low_rank_convergence = "strong convergence"
-    else:
-        low_rank_convergence = "weak convergence"
+    k_stconv = allstconv[indx[:nnodes]]
 
     # insert the k starting conveniences into the original vector
     allstconv_full = np.zeros(n)
     allstconv_full[k_lr] = allstconv
     iters_full = np.zeros(n)
     iters_full[k_lr] = iters
-
-    logger.info("stconvhyb function completed")
 
     return k_nodes, k_stconv, info > 0, iters_full, allstconv_full, k_lr, kstconv_lr, realN_lr, S_history_lr, low_rank_convergence
 

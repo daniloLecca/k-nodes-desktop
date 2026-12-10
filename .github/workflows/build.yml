@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -27,6 +27,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libblas-dev liblapack-dev gfortran libfuse2
 
+      - name: Install knodes package
+        run: pip install ./backend
+
       # --- BUILD BACKEND (WINDOWS) ---
       - name: Build Backend (Windows)
         if: matrix.os == 'windows-latest'
@@ -36,7 +39,7 @@ jobs:
           if (Test-Path dist) { Remove-Item -Recurse -Force dist }
           if (Test-Path build) { Remove-Item -Recurse -Force build }
 
-          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install --upgrade pip "setuptools<81" wheel
           pip install "numpy<2.0.0,>=1.24.0"
           pip install -r requirements.txt
           pip install pyinstaller
@@ -57,7 +60,21 @@ jobs:
         run: |
           cd backend
           rm -rf dist build
-          python3 -m pip install --upgrade pip setuptools wheel
+          python3 -m pip install --upgrade pip "setuptools<81" wheel
+          pip install "numpy<2.0.0,>=1.24.0"
+          pip install -r requirements.txt
+          pip install pyinstaller
+          pyinstaller --clean backend-api.spec
+          ls -lh dist/backend-api
+
+      # --- BUILD BACKEND (MACOS) ---
+      - name: Build Backend (macOS)
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        run: |
+          cd backend
+          rm -rf dist build
+          python3 -m pip install --upgrade pip "setuptools<81" wheel
           pip install "numpy<2.0.0,>=1.24.0"
           pip install -r requirements.txt
           pip install pyinstaller
@@ -89,3 +106,4 @@ jobs:
             frontend/release/*.exe
             frontend/release/*.AppImage
             frontend/release/*.deb
+            frontend/release/*.dmg

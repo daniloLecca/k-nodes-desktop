@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "knodes"
+version = "1.0.2"
+description = "Network oriented detection and selection of key nodes."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.9"
+dependencies = [
+    "numpy>=1.23,<2.0",
+    "scipy>=1.10",
+    "networkx>=3.0",
+    "primme>=3.2; sys_platform != 'win32'",
+    "tqdm>=4.66",
+]
+
+[project.urls]
+Repository = "https://github.com/danilolecca/k-nodes-desktop"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["knodes*"]

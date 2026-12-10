@@ -5,6 +5,13 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 datas = []
 binaries = []
 hiddenimports = [
+    'knodes',
+    'knodes.gauss',
+    'knodes.lowrank',
+    'knodes.hybrid',
+    'knodes.centralities_nx',
+    'knodes.spectral_deflation',
+    'knodes.generate',
     'uvicorn',
     'uvicorn.config',
     'uvicorn.main',

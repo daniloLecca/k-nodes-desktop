@@ -25,6 +25,10 @@ See [Vite Configuration Reference](https://vite.dev/config/).
 npm install
 ```
 
+These commands install and run the frontend only. To build the complete
+desktop application, including its Python backend, follow the repository
+root's [build-from-source guide](../README.md#build-from-source).
+
 ### Compile and Hot-Reload for Development
 
 ```sh
