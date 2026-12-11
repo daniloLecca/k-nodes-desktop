@@ -65,6 +65,17 @@
         }
     }
 
+    const displayedResults = computed(() => {
+        const results = kNodes.value.map((node, index) => ({
+            node,
+            score: kScores.value[index]
+        }))
+
+        return lowRankConvergence.value === 'Weak convergence'
+            ? results.slice(0, computationStore.computationData.numNodes)
+            : results
+    })
+
     // improvement of labels from computation parameters labels
     function processComputationDataLabels (d) {
         if (!legacyCentralityMeasures.has(d.cenIndex)) {
@@ -221,9 +232,7 @@
         x = 10
         doc.text("The following nodes have been identified: ", y, downShift())
 
-        for (let i = 0; i < kNodes.value.length; i++) {
-            const kNode = (kNodes.value)[i]
-            const kScore = (kScores.value)[i]
+        for (const { node: kNode, score: kScore } of displayedResults.value) {
             doc.text(`Node: ${kNode + 1}, score: ${kScore}`, y, downShift())
             if (x === 260) { // after this point there is no more space in the page
                 doc.addPage()
@@ -468,14 +477,14 @@
         <div class="results-table-column">
             <h4>K-nodes: </h4>
             <ul>
-                <li v-for="node in kNodes"> Node: {{ node + 1 }} </li>
+                <li v-for="{ node } in displayedResults"> Node: {{ node + 1 }} </li>
             </ul>
         </div>
 
         <div class="results-table-column">
             <h4>K-scores: </h4>
             <ul>
-                <li v-for="score in kScores"> Score: {{ score.toExponential(numDecimalDigits) }} </li>
+                <li v-for="{ score } in displayedResults"> Score: {{ score.toExponential(numDecimalDigits) }} </li>
             </ul>
         </div>
 

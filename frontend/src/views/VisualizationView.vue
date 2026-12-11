@@ -115,7 +115,7 @@
     onMounted(async () => {
         const container = containerRef.value
         const TRICKLE_COEFFICIENT = 10 // used for loading bar progress
-        // to avoid scroolbar 
+        // to avoid scrollbar 
         previousBodyOverflow = document.body.style.overflow
         document.body.style.overflow = 'hidden'
         nprogress.configure({
@@ -197,12 +197,22 @@
             sigmaInstance.value.on("upStage", handleUp);
 
             const kNodesRaw = computationStore.computationResult?.k_nodes ?? computationStore.computationResult?.vip_nodes
+            const kScoresRaw = computationStore.computationResult?.k_scores ?? computationStore.computationResult?.vip_scores
             const kNodes = Array.isArray(kNodesRaw) ? kNodesRaw : []
+            const kScores = Array.isArray(kScoresRaw) ? kScoresRaw : []
+            const rankedKNodes = kNodes.map((node, index) => ({
+                node,
+                score: kScores[index]
+            }))
+            const displayedKNodes = computationStore.computationResult?.convergence_lowrank === 'weak convergence'
+                ? rankedKNodes.slice(0, computationStore.computationData?.numNodes)
+                : rankedKNodes
+            const displayedKNodeIds = new Set(displayedKNodes.map(({ node }) => Number(node)))
 
             // every time the page is loaded, the rendering gets refreshed
             // make orange the K-nodes and update their labels
             sigmaInstance.value.setSetting("nodeReducer", (nodeId, data) => {
-                const isKNode = kNodes.includes(Number(nodeId))
+                const isKNode = displayedKNodeIds.has(Number(nodeId))
                 const isSelected = selectedNodeId.value === nodeId
                 const degree = nodeDegrees.get(nodeId) ?? 0
 
